@@ -323,6 +323,26 @@ export const SNAPLOCK_DEFAULTS = {
   'flex-silver-20': { '26': 4.383 },
 };
 
+/** Price book / seed key for flex duct stock (e.g. flex-black-8). */
+export function getFlexPriceBookKey(flexColor, diameterIn) {
+  const dia = Math.round(parseFloat(diameterIn) || 0);
+  const color = flexColor === 'silver' ? 'silver' : 'black';
+  return dia ? `flex-${color}-${dia}` : `flex-${color}`;
+}
+
+/** Flex duct material rate in $/LF (price book stores $/ft; UI shows $/25ft roll). */
+export function getFlexMaterialCostPerFt(flexColor, diameterIn, priceBookCache, gauge = '26') {
+  const dia = Math.round(parseFloat(diameterIn) || 0);
+  if (!dia) return 0;
+  const sizeKey = getFlexPriceBookKey(flexColor, dia);
+  const pb = priceBookCache && priceBookCache[sizeKey];
+  if (pb && pb.materialCost != null) return parseFloat(pb.materialCost) || 0;
+  const def = SNAPLOCK_DEFAULTS[sizeKey] || SPIRAL_DEFAULTS[sizeKey];
+  if (def && def[gauge] != null) return def[gauge];
+  if (def && def['26'] != null) return def['26'];
+  return 0;
+}
+
 // ── Rectangular fitting reference data ───────────────────────────────
 // cuts: fabrication complexity reference (display-only)
 export const RECT_FITTING_REF = {

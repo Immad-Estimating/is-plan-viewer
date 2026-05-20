@@ -6,7 +6,7 @@
 // Zero dependency on index.html internals — reads from IndexedDB.
 // =====================================================
 
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, LINER_OPTIONS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, LINER_OPTIONS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, getFlexMaterialCostPerFt, getFlexPriceBookKey, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults } from './price-defaults.js';
 import { calculateConnectorApplicationsForItem } from './connector-rules.js';
 import { calculateInsulationBundleForItem, getInsulationPriceBookLaborKey } from './insulation-rules.js';
 
@@ -958,7 +958,10 @@ function normalizeRows(allPageData, drawingNames) {
       const dropFt = isFlex ? ((m.duct.dropInches || 0) / 12) : 0;
       const lengthFt = (m.distance ? m.distance.value || 0 : 0) + dropFt;
       const shape = m.duct.type || 'round';
-      const matPerFt = m.materialCostPerFt || 0;
+      let matPerFt = m.materialCostPerFt != null ? m.materialCostPerFt : 0;
+      if (isFlex && !matPerFt) {
+        matPerFt = getFlexMaterialCostPerFt(m.duct.flexColor, m.duct.dims, _priceBookCache);
+      }
       // Liner adder: if duct is lined, lookup $/SF from Price Book by liner thickness
       let linerPerFt = 0;
       if (m.lined && m.duct.liner > 0) {
@@ -976,9 +979,11 @@ function normalizeRows(allPageData, drawingNames) {
       let matCost = (matPerFt + linerPerFt) * lengthFt;
 
       const ductKey = isFlex
-        ? 'flex-' + (m.duct.flexColor || 'black')
+        ? getFlexPriceBookKey(m.duct.flexColor, m.duct.dims).replace(/-\d+$/, '')
         : (shape === 'rect' ? 'duct-rect' : shape === 'oval' ? 'duct-oval' : 'duct-round');
-      const sizeKey = ductKey + '-' + (m.duct.dims || '');
+      const sizeKey = isFlex
+        ? getFlexPriceBookKey(m.duct.flexColor, m.duct.dims)
+        : ductKey + '-' + (m.duct.dims || '');
       const laborBreakdown = getPriceBookLaborBreakdown(sizeKey);
 
       const laborCatHrs = {};
@@ -1365,10 +1370,13 @@ function normalizeRows(allPageData, drawingNames) {
               let pcM = 168;
               for (const pc of RECT_PERIM_CLASSES) { if (perim <= pc.maxPerim) { pcM = pc.maxPerim; break; } }
               if (RECT_DUCT_SHOP_DEFAULTS[pcM] != null) stMatCost += RECT_DUCT_SHOP_DEFAULTS[pcM] * stLengthFt;
+            } else if (stIsFlex) {
+              const perFt = getFlexMaterialCostPerFt(it.flexColor, it.sizeA, _priceBookCache);
+              stMatCost = perFt * stLengthFt;
             } else {
-              // Round/flex duct
+              // Round duct
               const dia = parseFloat(it.sizeA) || 14;
-              const sizeKey = (stIsFlex ? 'flex-' + (it.flexColor || 'black') : (stRoundType === 'snaplock' ? 'duct-snaplock' : 'duct-spiral')) + '-' + Math.round(dia);
+              const sizeKey = (stRoundType === 'snaplock' ? 'duct-snaplock' : 'duct-spiral') + '-' + Math.round(dia);
               const pbE = _priceBookCache && _priceBookCache[sizeKey];
               if (pbE && pbE.materialCost != null) stMatCost = pbE.materialCost * stLengthFt;
               else if (SPIRAL_DEFAULTS[sizeKey] && SPIRAL_DEFAULTS[sizeKey]['26'] != null) stMatCost = SPIRAL_DEFAULTS[sizeKey]['26'] * stLengthFt;
@@ -1430,11 +1438,13 @@ function normalizeRows(allPageData, drawingNames) {
 
         // Stack item labor: build key for all item types
         const stLabBaseKey = stIsDuct
-          ? (stIsFlex ? 'flex-' + (it.flexColor || 'black') : (shape === 'rect' ? 'duct-rect' : shape === 'oval' ? 'duct-oval' : 'duct-round'))
+          ? (stIsFlex ? getFlexPriceBookKey(it.flexColor, it.sizeA).replace(/-\d+$/, '') : (shape === 'rect' ? 'duct-rect' : shape === 'oval' ? 'duct-oval' : 'duct-round'))
           : (it.type === 'rectTap' ? 'rectTap' : (shape === 'rect' ? 'rect' : (stRoundType || 'spiral')) + '-' + it.type);
-        const stSizeKey = (it.type === 'boot' && it.sizeA && it.sizeB)
-          ? stLabBaseKey + '-' + it.sizeA + 'x' + it.sizeB
-          : stLabBaseKey + '-' + (it.sizeA || '');
+        const stSizeKey = stIsFlex
+          ? getFlexPriceBookKey(it.flexColor, it.sizeA)
+          : ((it.type === 'boot' && it.sizeA && it.sizeB)
+            ? stLabBaseKey + '-' + it.sizeA + 'x' + it.sizeB
+            : stLabBaseKey + '-' + (it.sizeA || ''));
         let stBd = getPriceBookLaborBreakdown(stSizeKey);
         if (Object.keys(stBd).length === 0) stBd = getPriceBookLaborBreakdown(stLabBaseKey);
         if (Object.keys(stBd).length === 0 && shape === 'rect') {
