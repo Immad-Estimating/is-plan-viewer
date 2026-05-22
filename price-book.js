@@ -1,4 +1,4 @@
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, RECT_FLEX_CONN_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, isDuctRunLaborKey, normalizeDuctRunLaborRates, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride, loadCompanyLaborDefaults, saveCompanyLaborDefaults, loadCompanyMaterialDefaults, saveCompanyMaterialDefaults, getCompanyMaterialCost } from './price-defaults.js';
 import {
   calculateInsulationExample,
   getInsulationPriceBookLaborKey,
@@ -16,6 +16,10 @@ const INSULATION_PREVIEW_KEYS = ['rect', 'spiral', 'snaplock', 'oval'];
 const INSULATION_WRAP_PB_KEY = 'insulation-fiberglass-wrap';
 const INSULATION_WRAP_PRODUCT = 'fiberglass-duct-wrap-fsk';
 const INSULATION_TAPE_PRODUCT = 'foil-scrim-vapor-tape';
+
+function pbRectFitMinWidthClasses(activeKey) {
+  return activeKey === 'rect-flex-conn' ? RECT_FLEX_CONN_MIN_WIDTH_CLASSES : RECT_MIN_WIDTH_CLASSES;
+}
 
 export function installPriceBook(ctx = {}) {
   const {
@@ -64,14 +68,25 @@ export function installPriceBook(ctx = {}) {
   }
   
   function getPriceBookEntry(type, sizeA) {
-    if (!priceBookCache) return null;
-    const entry = priceBookCache[type];
-    if (!entry) return null;
-    // Check size-specific override first
-    if (entry.sizeRules && sizeA && entry.sizeRules[sizeA]) {
-      return { ...entry, ...entry.sizeRules[sizeA] };
+    if (!priceBookCache) {
+      const coOnly = getCompanyMaterialCost(type);
+      return coOnly != null ? { materialCost: coOnly } : null;
     }
-    return entry;
+    const entry = priceBookCache[type];
+    if (!entry) {
+      const coOnly = getCompanyMaterialCost(type);
+      return coOnly != null ? { materialCost: coOnly } : null;
+    }
+    // Check size-specific override first
+    var merged = entry;
+    if (entry.sizeRules && sizeA && entry.sizeRules[sizeA]) {
+      merged = { ...entry, ...entry.sizeRules[sizeA] };
+    }
+    if (merged.materialCost == null) {
+      const coMat = getCompanyMaterialCost(type);
+      if (coMat != null) merged = { ...merged, materialCost: coMat };
+    }
+    return merged;
   }
   
   async function savePriceBookEntry(key, data) {
@@ -382,6 +397,12 @@ export function installPriceBook(ctx = {}) {
     var gKey = key + '-g' + gauge;
     var saved = priceBookCache ? priceBookCache[gKey] : null;
     if (saved && saved.materialCost != null) return saved.materialCost;
+    var company = getCompanyMaterialCost(gKey);
+    if (company != null) return company;
+    var savedBase = priceBookCache ? priceBookCache[key] : null;
+    if (savedBase && savedBase.materialCost != null) return savedBase.materialCost;
+    company = getCompanyMaterialCost(key);
+    if (company != null) return company;
     // Fall back to defaults - check both spiral and snap lock tables
     var def = SPIRAL_DEFAULTS[key];
     if (def && def[gauge] != null) return def[gauge];
@@ -609,7 +630,7 @@ export function installPriceBook(ctx = {}) {
   // Resolve labor default: check size-specific key first, then base key
   function _laborDefault(baseKey, catKey) {
     // 1. Company-wide defaults (localStorage) — user's saved overrides for all projects
-    var cd = _loadCompanyDefaults();
+    var cd = _loadCompanyLabor();
     var cdKey = baseKey + '-lc-' + catKey;
     if (cd[cdKey] && cd[cdKey].laborHrs) return cd[cdKey].laborHrs;
     // Try base key fallback in company defaults
@@ -640,31 +661,64 @@ export function installPriceBook(ctx = {}) {
   function resolveLaborCategories(baseKey, itemType, applicableCats) {
     if (applicableCats) return applicableCats;
     if (itemType === 'insulation' || isInsulationLaborKey(baseKey)) return getInsulationLaborCategories();
+    if (itemType === 'duct' || isDuctRunLaborKey(baseKey)) {
+      return LABOR_CATEGORIES.filter(function(c) {
+        return DUCT_RUN_LABOR_CATEGORY_KEYS.indexOf(c.key) !== -1;
+      });
+    }
     return LABOR_CATEGORIES;
+  }
+
+  function _laborHrsForCategory(baseKey, catKey) {
+    var k = lhCatKey(baseKey, catKey);
+    var entry = priceBookCache ? priceBookCache[k] : null;
+    if (entry && entry.laborHrs != null) return entry.laborHrs;
+    return _laborDefault(baseKey, catKey);
+  }
+
+  function _rawLaborRatesByCategory(baseKey) {
+    var result = {};
+    for (var i = 0; i < LABOR_CATEGORIES.length; i++) {
+      var catKey = LABOR_CATEGORIES[i].key;
+      var hrs = _laborHrsForCategory(baseKey, catKey);
+      if (hrs > 0) result[catKey] = hrs;
+    }
+    return result;
   }
 
   // Get total labor hours across applicable categories for an item
   function getTotalLaborHrs(baseKey, applicableCats, itemType) {
+    if (itemType === 'duct' || isDuctRunLaborKey(baseKey)) {
+      var normed = normalizeDuctRunLaborRates(_rawLaborRatesByCategory(baseKey));
+      var total = 0;
+      for (var d = 0; d < DUCT_RUN_LABOR_CATEGORY_KEYS.length; d++) {
+        total += normed[DUCT_RUN_LABOR_CATEGORY_KEYS[d]] || 0;
+      }
+      return total;
+    }
     var total = 0;
     var cats = resolveLaborCategories(baseKey, itemType, applicableCats);
     for (var i = 0; i < cats.length; i++) {
-      var k = lhCatKey(baseKey, cats[i].key);
-      var entry = priceBookCache ? priceBookCache[k] : null;
-      if (entry && entry.laborHrs != null) { total += entry.laborHrs; }
-      else { total += _laborDefault(baseKey, cats[i].key); }
+      total += _laborHrsForCategory(baseKey, cats[i].key);
     }
     return total;
   }
   
   // Get labor hours per category for an item (for radar chart)
   function getLaborBreakdown(baseKey, applicableCats, itemType) {
+    if (itemType === 'duct' || isDuctRunLaborKey(baseKey)) {
+      var normed = normalizeDuctRunLaborRates(_rawLaborRatesByCategory(baseKey));
+      var ductCats = resolveLaborCategories(baseKey, itemType, applicableCats);
+      var result = [];
+      for (var i = 0; i < ductCats.length; i++) {
+        result.push({ cat: ductCats[i], hrs: normed[ductCats[i].key] || 0 });
+      }
+      return result;
+    }
     var cats = resolveLaborCategories(baseKey, itemType, applicableCats);
     var result = [];
     for (var i = 0; i < cats.length; i++) {
-      var k = lhCatKey(baseKey, cats[i].key);
-      var entry = priceBookCache ? priceBookCache[k] : null;
-      var hrs = (entry && entry.laborHrs) ? entry.laborHrs : _laborDefault(baseKey, cats[i].key);
-      result.push({ cat: cats[i], hrs: hrs });
+      result.push({ cat: cats[i], hrs: _laborHrsForCategory(baseKey, cats[i].key) });
     }
     return result;
   }
@@ -783,7 +837,7 @@ export function installPriceBook(ctx = {}) {
       // Determine source of this value
       var pbEntry = priceBookCache ? priceBookCache[catKey] : null;
       var hasProjVal = pbEntry && pbEntry.laborHrs != null;
-      var cd = _loadCompanyDefaults();
+      var cd = _loadCompanyLabor();
       var hasCo = cd[catKey] && cd[catKey].laborHrs;
       var hasJson = _laborDefault(baseKey, cat.key) > 0;
       var catHrs = getLaborHrsFromBreakdown(breakdown, cat.key);
@@ -878,10 +932,18 @@ export function installPriceBook(ctx = {}) {
   
     // Save as Company Default + Revert to Platform Default buttons
     html += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid #0f3460;display:flex;align-items:center;gap:6px;flex-wrap:wrap">';
-    html += '<button onclick="event.stopPropagation();saveAsCompanyDefault(\'' + baseKey + '\')" style="background:#0f3460;color:#a0a0c0;border:1px solid #1a4080;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:10px;white-space:nowrap" title="Save current labor hours as company-wide default for all future projects">🏢 Save as Company Default</button>';
-    html += '<button onclick="event.stopPropagation();revertToPlatformDefault(\'' + baseKey + '\')" style="background:#1a1a2e;color:#ff6b6b;border:1px solid #3d0a0a;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:10px;white-space:nowrap" title="Remove all project and company overrides — revert to platform seed defaults">↩ Revert to Default</button>';
-    var hasGlobal = _hasCompanyDefault(baseKey);
-    if (hasGlobal) html += '<span style="color:#00ff88;font-size:9px">✓ Company default set</span>';
+    var radarMcKey = baseKey;
+    if (baseKey.match(/-mw\d+$/)) {
+      var radarGauge = pbGauge['rect-fit'] || '26';
+      radarMcKey = baseKey + '-g' + radarGauge;
+    }
+    html += '<button type="button" onclick="event.stopPropagation();savePbCompanyDefaults('
+      + JSON.stringify(radarMcKey) + ',' + JSON.stringify(baseKey) + ',null,null,null)" '
+      + 'style="background:#0f3460;color:#a0a0c0;border:1px solid #1a4080;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:10px" '
+      + 'title="Save material & labor as company default for all projects">&#127970; All projects</button>';
+    html += '<button type="button" onclick="event.stopPropagation();revertPbDefaults(' + JSON.stringify(baseKey) + ',' + JSON.stringify(radarMcKey) + ')" '
+      + 'style="background:#1a1a2e;color:#ff6b6b;border:1px solid #3d0a0a;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:10px" '
+      + 'title="Remove project and company overrides for this item">&#8617; Revert</button>';
     html += '</div>';
   
     html += '</div>'; // end flex row
@@ -942,63 +1004,186 @@ export function installPriceBook(ctx = {}) {
     renderPriceBook();
   };
   
-  // ── Company-wide labor defaults (localStorage) ──────────────────────
-  var _companyDefaults = null;
-  function _loadCompanyDefaults() {
-    if (_companyDefaults) return _companyDefaults;
-    try { _companyDefaults = JSON.parse(localStorage.getItem('isplan_labor_company') || '{}'); }
-    catch (e) { _companyDefaults = {}; }
-    return _companyDefaults;
+  // ── Company-wide defaults (localStorage) ───────────────────────────
+  var _companyLaborCache = null;
+  var _companyMaterialCache = null;
+  function _loadCompanyLabor() {
+    if (!_companyLaborCache) _companyLaborCache = loadCompanyLaborDefaults();
+    return _companyLaborCache;
   }
-  
-  function _hasCompanyDefault(baseKey) {
-    var cd = _loadCompanyDefaults();
-    for (var i = 0; i < LABOR_CATEGORIES.length; i++) {
-      if (cd[baseKey + '-lc-' + LABOR_CATEGORIES[i].key]) return true;
+  function _loadCompanyMaterial() {
+    if (!_companyMaterialCache) _companyMaterialCache = loadCompanyMaterialDefaults();
+    return _companyMaterialCache;
+  }
+  function _invalidateCompanyCaches() {
+    _companyLaborCache = null;
+    _companyMaterialCache = null;
+  }
+
+  function _hasCompanyLaborDefault(baseKey) {
+    var cd = _loadCompanyLabor();
+    var cats = isInsulationLaborKey(baseKey) ? getInsulationLaborCategories() : LABOR_CATEGORIES;
+    for (var i = 0; i < cats.length; i++) {
+      if (cd[baseKey + '-lc-' + cats[i].key]) return true;
     }
     return false;
   }
-  
-  window.saveAsCompanyDefault = function(baseKey) {
-    var cd = _loadCompanyDefaults();
-    var saved = 0;
-    var cats = isInsulationLaborKey(baseKey) ? getInsulationLaborCategories() : LABOR_CATEGORIES;
-    for (var i = 0; i < cats.length; i++) {
-      var catKey = baseKey + '-lc-' + cats[i].key;
-      var entry = priceBookCache ? priceBookCache[catKey] : null;
-      var hrs = (entry && entry.laborHrs) ? entry.laborHrs : _laborDefault(baseKey, cats[i].key);
-      if (hrs > 0) { cd[catKey] = { laborHrs: hrs }; saved++; }
+
+  function _hasCompanyMaterialDefault(mcKey) {
+    return mcKey && getCompanyMaterialCost(mcKey, _loadCompanyMaterial()) != null;
+  }
+
+  function _readEffectivePbMaterial(mcKey, opts) {
+    opts = opts || {};
+    var entry = priceBookCache ? priceBookCache[mcKey] : null;
+    if (entry && entry.materialCost != null) return entry.materialCost;
+    var co = getCompanyMaterialCost(mcKey, _loadCompanyMaterial());
+    if (co != null) return co;
+    if (opts.autoCalcMc != null && opts.autoCalcMc > 0) return opts.autoCalcMc;
+    if (opts.gauge && opts.activeKey) {
+      var fromGauge = getMaterialForGauge(opts.activeKey, opts.gauge);
+      if (fromGauge != null) return fromGauge;
     }
-    localStorage.setItem('isplan_labor_company', JSON.stringify(cd));
-    _companyDefaults = cd;
-    showToast('Saved ' + saved + ' labor values as company default for ' + baseKey, 2500);
-    renderPriceBook();
-  };
-  
-  window.revertToPlatformDefault = async function(baseKey) {
-    var removed = 0;
-    // 1. Remove project overrides from IndexedDB
-    for (var i = 0; i < LABOR_CATEGORIES.length; i++) {
-      var catKey = baseKey + '-lc-' + LABOR_CATEGORIES[i].key;
-      if (priceBookCache && priceBookCache[catKey] && priceBookCache[catKey].laborHrs != null) {
-        delete priceBookCache[catKey].laborHrs;
-        await savePriceBookEntry(catKey, priceBookCache[catKey]);
-        removed++;
+    return null;
+  }
+
+  /** Compact inline company-default control (icon only — keeps row height unchanged). */
+  function pbCompanyControls(mcKey, lhBaseKey, autoCalcMc, gauge, activeKey) {
+    var hasCo = _hasCompanyMaterialDefault(mcKey) || _hasCompanyLaborDefault(lhBaseKey);
+    var acJson = autoCalcMc != null ? autoCalcMc : 'null';
+    var gJson = gauge ? JSON.stringify(gauge) : 'null';
+    var aJson = activeKey ? JSON.stringify(activeKey) : 'null';
+    var bg = hasCo ? 'rgba(0,255,136,0.12)' : 'transparent';
+    var border = hasCo ? '1px solid rgba(0,255,136,0.45)' : '1px solid transparent';
+    var color = hasCo ? '#00ff88' : '#5a6a8a';
+    return '<button type="button" onclick="event.stopPropagation();savePbCompanyDefaults('
+      + JSON.stringify(mcKey || '') + ',' + JSON.stringify(lhBaseKey || '') + ',' + acJson + ',' + gJson + ',' + aJson
+      + ')" style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:16px;height:16px;'
+      + 'padding:0;margin:0;background:' + bg + ';border:' + border + ';border-radius:2px;cursor:pointer;'
+      + 'font-size:9px;line-height:1;color:' + color + ';vertical-align:middle" '
+      + 'title="' + (hasCo ? 'Company default saved — click to update' : 'Save material & labor as company default for all projects') + '">&#127970;</button>';
+  }
+
+  function pbLaborCell(lhBaseKey, lhItemType, lhSubType, totalLh, mcKey, autoCalcMc, gauge, activeKey, compact) {
+    var pad = compact ? '3px 2px' : '4px 2px';
+    var fs = compact ? '10px' : '11px';
+    var html = '<td style="padding:' + pad + ';text-align:center;white-space:nowrap;line-height:1.2;vertical-align:middle">';
+    html += '<span style="display:inline-flex;align-items:center;justify-content:center;gap:3px;max-width:100%">';
+    html += '<span style="cursor:pointer;flex-shrink:0" onclick="toggleRadarChart(\'' + lhBaseKey + '\',\'' + lhItemType + '\',\'' + lhSubType + '\')" title="Edit labor breakdown">';
+    html += '<span style="color:#ffaa00;font-size:' + fs + '">' + (totalLh > 0 ? totalLh.toFixed(2) + 'h' : '\u2014') + '</span>';
+    html += '<span style="color:#555;font-size:8px;margin-left:1px">\u25BC</span>';
+    html += '</span>';
+    html += pbCompanyControls(mcKey, lhBaseKey, autoCalcMc, gauge, activeKey);
+    html += '</span></td>';
+    return html;
+  }
+
+  window.savePbCompanyDefaults = function(mcKey, lhBaseKey, autoCalcMc, gauge, activeKey) {
+    var parts = [];
+    if (mcKey) {
+      var mat = _readEffectivePbMaterial(mcKey, { autoCalcMc: autoCalcMc, gauge: gauge, activeKey: activeKey });
+      if (mat != null) {
+        var cm = _loadCompanyMaterial();
+        cm[mcKey] = { materialCost: mat };
+        saveCompanyMaterialDefaults(cm);
+        _companyMaterialCache = cm;
+        parts.push('material $' + mat.toFixed(2));
       }
     }
-    // 2. Remove company defaults from localStorage
-    var cd = _loadCompanyDefaults();
+    if (lhBaseKey) {
+      var cd = _loadCompanyLabor();
+      var laborSaved = 0;
+      var cats = isInsulationLaborKey(lhBaseKey) ? getInsulationLaborCategories() : LABOR_CATEGORIES;
+      for (var i = 0; i < cats.length; i++) {
+        var catKey = lhBaseKey + '-lc-' + cats[i].key;
+        var entry = priceBookCache ? priceBookCache[catKey] : null;
+        var hrs = (entry && entry.laborHrs) ? entry.laborHrs : _laborDefault(lhBaseKey, cats[i].key);
+        if (hrs > 0) { cd[catKey] = { laborHrs: hrs }; laborSaved++; }
+      }
+      saveCompanyLaborDefaults(cd);
+      _companyLaborCache = cd;
+      if (laborSaved > 0) parts.push(laborSaved + ' labor');
+    }
+    showToast(parts.length ? ('Saved company default: ' + parts.join(', ')) : 'Nothing to save', 2500);
+    renderPriceBook();
+    if (shouldRefreshCompiler()) refreshCompiler();
+  };
+
+  window.saveAsCompanyDefault = function(baseKey) {
+    window.savePbCompanyDefaults(null, baseKey, null, null, null);
+  };
+
+  function _keysMatchingPrefix(prefix) {
+    var keys = [];
+    if (priceBookCache) {
+      for (var k in priceBookCache) {
+        if (k === prefix || k.indexOf(prefix + '-') === 0) keys.push(k);
+      }
+    }
+    return keys;
+  }
+
+  window.revertPbDefaults = async function(lhBaseKey, mcKey) {
+    var removed = 0;
     var cdRemoved = 0;
-    for (var i = 0; i < LABOR_CATEGORIES.length; i++) {
-      var catKey = baseKey + '-lc-' + LABOR_CATEGORIES[i].key;
-      if (cd[catKey]) { delete cd[catKey]; cdRemoved++; }
+    var cmRemoved = 0;
+    var prefixes = [];
+    if (lhBaseKey) prefixes.push(lhBaseKey);
+    if (mcKey && prefixes.indexOf(mcKey) === -1) prefixes.push(mcKey);
+    var cats = lhBaseKey && isInsulationLaborKey(lhBaseKey) ? getInsulationLaborCategories() : LABOR_CATEGORIES;
+    for (var pi = 0; pi < prefixes.length; pi++) {
+      var prefix = prefixes[pi];
+      for (var i = 0; i < cats.length; i++) {
+        var catKey = prefix + '-lc-' + cats[i].key;
+        if (priceBookCache && priceBookCache[catKey] && priceBookCache[catKey].laborHrs != null) {
+          delete priceBookCache[catKey].laborHrs;
+          await savePriceBookEntry(catKey, priceBookCache[catKey]);
+          removed++;
+        }
+      }
+      var pbKeys = _keysMatchingPrefix(prefix);
+      for (var j = 0; j < pbKeys.length; j++) {
+        var pk = pbKeys[j];
+        if (priceBookCache[pk].materialCost != null) {
+          delete priceBookCache[pk].materialCost;
+          await savePriceBookEntry(pk, priceBookCache[pk]);
+          removed++;
+        }
+      }
+    }
+    var cd = _loadCompanyLabor();
+    for (var ck in cd) {
+      for (var p2 = 0; p2 < prefixes.length; p2++) {
+        var pre = prefixes[p2];
+        if (ck.indexOf(pre + '-lc-') === 0) {
+          delete cd[ck]; cdRemoved++; break;
+        }
+      }
     }
     if (cdRemoved > 0) {
-      localStorage.setItem('isplan_labor_company', JSON.stringify(cd));
-      _companyDefaults = cd;
+      saveCompanyLaborDefaults(cd);
+      _companyLaborCache = cd;
     }
-    showToast('Reverted ' + baseKey + ' to platform defaults (' + removed + ' project + ' + cdRemoved + ' company overrides cleared)', 3000);
+    var cm = _loadCompanyMaterial();
+    for (var mk in cm) {
+      for (var p3 = 0; p3 < prefixes.length; p3++) {
+        if (mk === prefixes[p3] || mk.indexOf(prefixes[p3] + '-') === 0) {
+          delete cm[mk]; cmRemoved++; break;
+        }
+      }
+    }
+    if (cmRemoved > 0) {
+      saveCompanyMaterialDefaults(cm);
+      _companyMaterialCache = cm;
+    }
+    _invalidateCompanyCaches();
+    showToast('Reverted to platform defaults (' + removed + ' project, ' + cdRemoved + ' labor co., ' + cmRemoved + ' material co.)', 3000);
     renderPriceBook();
+    if (shouldRefreshCompiler()) refreshCompiler();
+  };
+
+  window.revertToPlatformDefault = function(baseKey) {
+    return window.revertPbDefaults(baseKey, null);
   };
   
   function isInsulationLaborKey(key) {
@@ -1143,7 +1328,8 @@ export function installPriceBook(ctx = {}) {
     var mwSampleW = 12, mwSampleH = 6, mwSampleSA = 0;
     if (isRectFit) {
       var mwIdx = pbMinWidthClass[sectionId] || 0;
-      var mwCls = RECT_MIN_WIDTH_CLASSES[mwIdx];
+      var mwClasses = pbRectFitMinWidthClasses(activeKey);
+      var mwCls = mwClasses[mwIdx];
       var mwMax = mwCls ? mwCls.maxMin : 6;
       mwSampleW = mwCls ? mwCls.repW : 12;
       mwSampleH = mwCls ? mwCls.repH : 6;
@@ -1168,7 +1354,7 @@ export function installPriceBook(ctx = {}) {
       mwSampleSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, mwSampleW, mwSampleH) : 0;
       // Check for user override
       var mwEntry = priceBookCache ? priceBookCache[mcKey] : null;
-      mc = (mwEntry && mwEntry.materialCost != null) ? mwEntry.materialCost : null;
+      mc = (mwEntry && mwEntry.materialCost != null) ? mwEntry.materialCost : getCompanyMaterialCost(mcKey);
       var mwLhEntry = priceBookCache ? priceBookCache[lhCatKey(lhKey)] : null;
       lh = mwLhEntry ? mwLhEntry.laborHrs : null;
     }
@@ -1206,10 +1392,7 @@ export function installPriceBook(ctx = {}) {
     if (rt === 'snaplock') lhSubType = 'snaplock';
     else if (sectionId && sectionId.indexOf('round') !== -1) lhSubType = 'spiral';
     var totalLh = getTotalLaborHrs(lhBaseKey);
-    html += '<td style="padding:4px 2px;text-align:center;cursor:pointer" onclick="toggleRadarChart(\'' + lhBaseKey + '\',\'' + lhItemType + '\',\'' + lhSubType + '\')" title="Click to edit labor breakdown">';
-    html += '<span style="color:#ffaa00;font-size:11px">' + (totalLh > 0 ? totalLh.toFixed(2) + 'h' : '\u2014') + '</span>';
-    html += ' <span style="color:#555;font-size:9px">\u25BC</span>';
-    html += '</td>';
+    html += pbLaborCell(lhBaseKey, lhItemType, lhSubType, totalLh, mcKey, autoCalcMc, gauge, activeKey, false);
     html += '</tr>';
     // Radar chart row (if this item is active)
     // Skip when rect fit is expanded — the matching per-class sub-row will render it instead
@@ -1222,8 +1405,9 @@ export function installPriceBook(ctx = {}) {
   
     // ---- Rect fitting: expand by min-width class ----
     if (isExpanded && isRectFit) {
-      for (var mi = 0; mi < RECT_MIN_WIDTH_CLASSES.length; mi++) {
-        var mwSub = RECT_MIN_WIDTH_CLASSES[mi];
+      var mwClassesExpanded = pbRectFitMinWidthClasses(activeKey);
+      for (var mi = 0; mi < mwClassesExpanded.length; mi++) {
+        var mwSub = mwClassesExpanded[mi];
         var mwMaxSub = mwSub.maxMin;
         var subW = mwSub.repW;
         var subH = mwSub.repH;
@@ -1243,7 +1427,7 @@ export function installPriceBook(ctx = {}) {
         var subMcKey = activeKey + '-mw' + mwMaxSub + (gauge ? '-g' + gauge : '');
         var subLhKey = activeKey + '-mw' + mwMaxSub;
         var subEntry = priceBookCache ? priceBookCache[subMcKey] : null;
-        var subMc = (subEntry && subEntry.materialCost != null) ? subEntry.materialCost : null;
+        var subMc = (subEntry && subEntry.materialCost != null) ? subEntry.materialCost : getCompanyMaterialCost(subMcKey);
         var subShopKey = subLhKey + '-shop';
         var subShopSaved = priceBookCache ? priceBookCache[subShopKey] : null;
         var subShopAdder = (subShopSaved && subShopSaved.materialCost != null) ? subShopSaved.materialCost : null;
@@ -1277,9 +1461,7 @@ export function installPriceBook(ctx = {}) {
         var subShopColor = subShopIsDefault ? '#cc8800' : '#ffaa00';
         var subShopStyle = subShopIsDefault ? 'font-style:italic' : '';
         html += '<td style="padding:3px 2px"><input type="text" value="' + (subShopAdder != null ? subShopAdder.toFixed(2) : '') + '" placeholder="—" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:' + subShopColor + ';padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;' + subShopStyle + '" onchange="updatePBEntry(\'' + subShopKey + '\',\'materialCost\',this.value)" title="' + (subShopIsDefault ? 'Default from pricing log' : '') + '"></td>';
-        html += '<td style="padding:3px 2px;text-align:center;cursor:pointer" onclick="event.stopPropagation();toggleRadarChart(\'' + subLhKey + '\',\'fitting\',\'\')">';
-        html += '<span style="color:#ffaa00;font-size:11px">' + (subTotalLh > 0 ? subTotalLh.toFixed(2) + 'h' : '—') + '</span>';
-        html += ' <span style="color:#555;font-size:9px">▼</span></td>';
+        html += pbLaborCell(subLhKey, 'fitting', '', subTotalLh, subMcKey, subAutoMc, gauge || '26', activeKey, true);
         html += '</tr>';
         if (radarChartTarget === subLhKey) {
           html += '<tr onclick="event.stopPropagation()"><td colspan="4" style="padding:8px;background:rgba(15,52,96,0.2);border-bottom:1px solid #0f3460">';
@@ -1382,6 +1564,7 @@ export function installPriceBook(ctx = {}) {
     if (item.altKey && pbFlexColor[sectionId] === 'silver') activeKey = item.altKey;
     var entry = priceBookCache ? priceBookCache[activeKey] : null;
     var mc = entry ? entry.materialCost : null;
+    if (mc == null) mc = getCompanyMaterialCost(activeKey);
     // Fallback to SNAPLOCK_DEFAULTS for flex items
     if (mc == null && typeof SNAPLOCK_DEFAULTS !== 'undefined' && SNAPLOCK_DEFAULTS[activeKey] && SNAPLOCK_DEFAULTS[activeKey]['26'] != null) {
       mc = SNAPLOCK_DEFAULTS[activeKey]['26'];
@@ -1416,10 +1599,7 @@ export function installPriceBook(ctx = {}) {
     }
     // Labor: total hours + radar trigger
     var totalLh = getTotalLaborHrs(activeKey);
-    html += '<td style="padding:4px 2px;text-align:center;cursor:pointer" onclick="toggleRadarChart(\'' + activeKey + '\',\'' + (hasShopAdder ? 'accessory' : 'duct') + '\')" title="Click to edit labor breakdown">';
-    html += '<span style="color:#ffaa00;font-size:11px">' + (totalLh > 0 ? totalLh.toFixed(2) + 'h' : '\u2014') + '</span>';
-    html += ' <span style="color:#555;font-size:9px">\u25BC</span>';
-    html += '</td>';
+    html += pbLaborCell(activeKey, hasShopAdder ? 'accessory' : 'duct', '', totalLh, activeKey, mc, null, activeKey, false);
     html += '</tr>';
     // Radar chart row
     if (radarChartTarget === activeKey) {
@@ -1446,9 +1626,9 @@ export function installPriceBook(ctx = {}) {
     }
     // Sections with shop adder get 4 columns
     if (sectionId === 'rect-fit' || sectionId === 'rect-acc') {
-      return '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Item</th><th style="padding:4px;text-align:center;width:55px">' + matLabel + '</th><th style="padding:4px;text-align:center;width:55px">Shop +$</th><th style="padding:4px;text-align:center;width:55px">Labor Hrs</th></tr>';
+      return '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Item</th><th style="padding:4px;text-align:center;width:55px">' + matLabel + '</th><th style="padding:4px;text-align:center;width:55px">Shop +$</th><th style="padding:4px;text-align:center;width:72px" title="Labor hours — building icon saves company default">Labor <span style="font-size:9px;opacity:0.55">&#127970;</span></th></tr>';
     }
-    return '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Item</th><th style="padding:4px;text-align:center;width:70px">' + matLabel + '</th><th style="padding:4px;text-align:center;width:70px">Labor Hrs</th></tr>';
+    return '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Item</th><th style="padding:4px;text-align:center;width:70px">' + matLabel + '</th><th style="padding:4px;text-align:center;width:72px" title="Labor hours — building icon saves company default">Labor <span style="font-size:9px;opacity:0.55">&#127970;</span></th></tr>';
   }
   
   function getHangerPriceBookItems(family) {

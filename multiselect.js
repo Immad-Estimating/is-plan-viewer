@@ -42,6 +42,9 @@ let _getProjectSystemSymbols = null;
 let _deleteItems = null; // callback: (measIds, fitIds, stackIds) => void
 let _pasteItems = null; // callback: (clipboard, offsetX, offsetY) => void
 let _onMoveRequest = null; // callback: () => void
+let _hitTestHangerMeasId = null; // (pt) => measId | null
+/** (page, minX, minY, maxX, maxY, pointTest?) => measurement ids with auto-hanger markers in region */
+let _collectHangerMeasIdsInRegion = null;
 
 // ── CSS ───────────────────────────────────────────────
 const CSS = `
@@ -177,12 +180,16 @@ function selectItemsInRect(x1, y1, x2, y2) {
   const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
   const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
   const page = _getCurrentPage();
-  const measHits = [], fitHits = [], stackHits = [];
-
+  const fitHits = [], stackHits = [];
+  const measHitSet = new Set();
   for (const m of (_getPageMeasurements(page) || [])) {
     if (!m.points || m.points.length === 0) continue;
-    if (m.points.some(p => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY)) measHits.push(m.id);
+    if (m.points.some(p => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY)) measHitSet.add(m.id);
   }
+  if (_collectHangerMeasIdsInRegion) {
+    for (const id of _collectHangerMeasIdsInRegion(page, minX, minY, maxX, maxY)) measHitSet.add(id);
+  }
+  const measHits = [...measHitSet];
   for (const f of (_getPageFittings(page) || [])) {
     if (f.x >= minX && f.x <= maxX && f.y >= minY && f.y <= maxY) fitHits.push(f.id);
   }
@@ -234,12 +241,20 @@ function selectItemsInLasso() {
   if (_lassoPoints.length < 3) return;
   const page = _getCurrentPage();
   const poly = _lassoPoints.map(p => ({ x: p.px, y: p.py }));
-  const measHits = [], fitHits = [], stackHits = [];
-
+  const fitHits = [], stackHits = [];
+  const measHitSet = new Set();
   for (const m of (_getPageMeasurements(page) || [])) {
     if (!m.points || m.points.length === 0) continue;
-    if (m.points.some(p => pointInPolygon(p.x, p.y, poly))) measHits.push(m.id);
+    if (m.points.some(p => pointInPolygon(p.x, p.y, poly))) measHitSet.add(m.id);
   }
+  if (_collectHangerMeasIdsInRegion) {
+    const xs = poly.map(p => p.x), ys = poly.map(p => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const inPoly = (x, y) => pointInPolygon(x, y, poly);
+    for (const id of _collectHangerMeasIdsInRegion(page, minX, minY, maxX, maxY, inPoly)) measHitSet.add(id);
+  }
+  const measHits = [...measHitSet];
   for (const f of (_getPageFittings(page) || [])) {
     if (pointInPolygon(f.x, f.y, poly)) fitHits.push(f.id);
   }
@@ -520,6 +535,8 @@ const MultiSelect = {
     _deleteItems = opts.deleteItems || null;
     _pasteItems = opts.pasteItems || null;
     _onMoveRequest = opts.onMoveRequest || null;
+    _hitTestHangerMeasId = opts.hitTestHangerMeasId || null;
+    _collectHangerMeasIdsInRegion = opts.collectHangerMeasIdsInRegion || null;
     _enabled = true;
   },
 
@@ -628,13 +645,19 @@ const MultiSelect = {
         }
       }
 
-      // Priority 2: fittings
+      // Priority 2: auto-hanger markers (select parent duct run)
+      if (_hitTestHangerMeasId) {
+        const hangerMeasId = _hitTestHangerMeasId(pt);
+        if (hangerMeasId) { toggleMeasSelection(hangerMeasId); _dragStart = null; return; }
+      }
+
+      // Priority 3: fittings
       const fits = _getPageFittings(page) || [];
       let hitFit = null, minDist = 20;
       for (const f of fits) { const d = Math.hypot(f.x - pt.x, f.y - pt.y); if (d < minDist) { minDist = d; hitFit = f; } }
       if (hitFit) { toggleFitSelection(hitFit.id); _dragStart = null; return; }
 
-      // Priority 3: measurements
+      // Priority 4: measurements
       const meas = _getPageMeasurements(page) || [];
       for (const m of meas) {
         if (!m.points || m.points.length < 2) continue;

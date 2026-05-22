@@ -337,6 +337,8 @@ export function getFlexMaterialCostPerFt(flexColor, diameterIn, priceBookCache, 
   const sizeKey = getFlexPriceBookKey(flexColor, dia);
   const pb = priceBookCache && priceBookCache[sizeKey];
   if (pb && pb.materialCost != null) return parseFloat(pb.materialCost) || 0;
+  const company = getCompanyMaterialCost(sizeKey);
+  if (company != null) return company;
   const def = SNAPLOCK_DEFAULTS[sizeKey] || SPIRAL_DEFAULTS[sizeKey];
   if (def && def[gauge] != null) return def[gauge];
   if (def && def['26'] != null) return def['26'];
@@ -422,17 +424,90 @@ export const RECT_TAP_SHOP_DEFAULTS = {
 
 
 // ── Rectangular flex connector defaults ($/EA by min-width class) ────
-// Flat vendor/shop pricing, no SA formula. Scaled from $25 avg at 11-12" class.
+// Flat vendor/shop pricing ($15–$40 spread; 11–12″ class anchored at $25).
 export const RECT_FLEX_CONN_DEFAULTS = {
-  6:  12.50,
-  8:  16.75,
-  10: 20.75,
+  6:  15.00,
+  8:  18.00,
+  9:  20.00,
   12: 25.00,
-  16: 32.00,
-  20: 39.00,
-  24: 45.75,
-  30: 54.25,
+  16: 29.00,
+  20: 32.00,
+  24: 36.00,
+  30: 40.00,
 };
+
+/** Min-width buckets for rect flex connector (9″ floor replaces former 9–10″ / maxMin 10). */
+export const RECT_FLEX_CONN_MIN_WIDTH_CLASSES = [
+  { label: '\u22646\u2033',    maxMin: 6,  repW: 12, repH: 6 },
+  { label: '7\u20138\u2033',   maxMin: 8,  repW: 16, repH: 8 },
+  { label: '9\u2033',          maxMin: 9,  repW: 18, repH: 9 },
+  { label: '11\u201312\u2033', maxMin: 12, repW: 24, repH: 12 },
+  { label: '13\u201316\u2033', maxMin: 16, repW: 30, repH: 16 },
+  { label: '17\u201320\u2033', maxMin: 20, repW: 36, repH: 20 },
+  { label: '21\u201324\u2033', maxMin: 24, repW: 42, repH: 24 },
+  { label: '25\u201330\u2033', maxMin: 30, repW: 48, repH: 30 },
+];
+
+export function findFlexConnMinWidthClass(widthIn, heightIn) {
+  const minDim = Math.min(parseFloat(widthIn) || 0, parseFloat(heightIn) || 0);
+  for (const c of RECT_FLEX_CONN_MIN_WIDTH_CLASSES) {
+    if (minDim <= c.maxMin) return c.maxMin;
+  }
+  return RECT_FLEX_CONN_MIN_WIDTH_CLASSES[RECT_FLEX_CONN_MIN_WIDTH_CLASSES.length - 1].maxMin;
+}
+
+/** Resolve legacy price-book / takeoff keys (mw10) after the 9″ bucket change. */
+export function normalizeFlexConnMinWidthKey(mw) {
+  const n = parseInt(mw, 10);
+  if (n === 10) return 9;
+  return n;
+}
+
+export const COMPANY_LABOR_STORAGE_KEY = 'isplan_labor_company';
+export const COMPANY_MATERIAL_STORAGE_KEY = 'isplan_material_company';
+
+export function loadCompanyLaborDefaults() {
+  try { return JSON.parse(localStorage.getItem(COMPANY_LABOR_STORAGE_KEY) || '{}'); }
+  catch (e) { return {}; }
+}
+
+export function saveCompanyLaborDefaults(data) {
+  try { localStorage.setItem(COMPANY_LABOR_STORAGE_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+}
+
+export function loadCompanyMaterialDefaults() {
+  try { return JSON.parse(localStorage.getItem(COMPANY_MATERIAL_STORAGE_KEY) || '{}'); }
+  catch (e) { return {}; }
+}
+
+export function saveCompanyMaterialDefaults(data) {
+  try { localStorage.setItem(COMPANY_MATERIAL_STORAGE_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+}
+
+/** Company-wide material $/EA override (falls back across gauge / min-width key variants). */
+export function getCompanyMaterialCost(key, store) {
+  const cm = store || loadCompanyMaterialDefaults();
+  if (!key) return null;
+  if (cm[key] && cm[key].materialCost != null) return cm[key].materialCost;
+  const noGauge = key.replace(/-g\d+$/, '');
+  if (noGauge !== key && cm[noGauge] && cm[noGauge].materialCost != null) return cm[noGauge].materialCost;
+  const mw = key.match(/-mw(\d+)(?:-g\d+)?$/);
+  if (mw) {
+    const root = key.replace(/-mw\d+(-g\d+)?$/, '');
+    const mwKey = root + '-mw' + mw[1];
+    if (cm[mwKey] && cm[mwKey].materialCost != null) return cm[mwKey].materialCost;
+  }
+  return null;
+}
+
+/** Project override → company default → platform seed. */
+export function resolveMaterialCost(projectCache, key, platformFallback) {
+  const pb = projectCache && projectCache[key];
+  if (pb && pb.materialCost != null) return pb.materialCost;
+  const company = getCompanyMaterialCost(key);
+  if (company != null) return company;
+  return platformFallback != null ? platformFallback : null;
+}
 
 // ── Rectangular fitting surface area model ───────────────────────────
 // Per-fitting SA formula returning surface area in SF from W,H (and branch
@@ -626,6 +701,34 @@ export const LABOR_CATEGORIES = [
 ];
 
 export const INSULATION_LABOR_CATEGORY_KEYS = ['rough', 'stocking', 'qc'];
+
+/** Per-LF duct runs: rough, stocking, QC only (no trim/venting on duct draw). */
+export const DUCT_RUN_LABOR_CATEGORY_KEYS = ['rough', 'stocking', 'qc'];
+
+export function isDuctRunLaborKey(baseKey) {
+  if (!baseKey) return false;
+  return baseKey.startsWith('duct-') || baseKey.startsWith('flex-');
+}
+
+/** Pool trim/venting/etc. into rough/stocking/qc evenly; total hrs/ft unchanged. */
+export function normalizeDuctRunLaborRates(rates) {
+  const src = rates || {};
+  const out = {
+    rough: Number(src.rough) || 0,
+    stocking: Number(src.stocking) || 0,
+    qc: Number(src.qc) || 0,
+  };
+  let excluded = 0;
+  for (const k of Object.keys(src)) {
+    if (DUCT_RUN_LABOR_CATEGORY_KEYS.includes(k)) continue;
+    excluded += Number(src[k]) || 0;
+  }
+  if (excluded > 0) {
+    const share = excluded / DUCT_RUN_LABOR_CATEGORY_KEYS.length;
+    for (const k of DUCT_RUN_LABOR_CATEGORY_KEYS) out[k] += share;
+  }
+  return out;
+}
 
 // ── Default labor hours ──────────────────────────────────────────────
 // Keyed by item type. Size-specific overrides use "type-size" keys.

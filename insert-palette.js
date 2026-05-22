@@ -5,7 +5,8 @@ export function installInsertPalette(ctx = {}) {
     FITTINGS_BY_SHAPE,
     escapeHtml = function(str) { return String(str == null ? '' : str).replace(/[&<>"']/g, function(ch) { return ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]; }); },
     getProjectSystemSymbols = function() { return []; },
-    drawMeasureOverlay = function() {}
+    drawMeasureOverlay = function() {},
+    onFittingShapeChanged = function() {},
   } = ctx;
 
   // ---- Insert Palette: Slider-based section system ----
@@ -33,6 +34,7 @@ export function installInsertPalette(ctx = {}) {
     } else if (!isRect && document.getElementById('fpSizeA').value.includes('x')) {
       document.getElementById('fpSizeA').value = '14';
     }
+    onFittingShapeChanged();
   };
   
   function renderInsertPalette() {

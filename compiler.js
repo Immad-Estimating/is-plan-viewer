@@ -6,9 +6,21 @@
 // Zero dependency on index.html internals — reads from IndexedDB.
 // =====================================================
 
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, LINER_OPTIONS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, getFlexMaterialCostPerFt, getFlexPriceBookKey, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, LINER_OPTIONS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, normalizeDuctRunLaborRates, getFlexMaterialCostPerFt, getFlexPriceBookKey, findFlexConnMinWidthClass, normalizeFlexConnMinWidthKey, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, loadCompanyLaborDefaults, getCompanyMaterialCost, loadCompanyMaterialDefaults } from './price-defaults.js';
 import { calculateConnectorApplicationsForItem } from './connector-rules.js';
 import { calculateInsulationBundleForItem, getInsulationPriceBookLaborKey } from './insulation-rules.js';
+import {
+  resolveRectDuctDimensionSet,
+  resolveRectDuctDimensionSetFromSizes,
+  resolveRectFittingDimensionSetFromSizes,
+  getCompilerDisplaySize,
+  getDuctWithPricingDims,
+  getHangerSizingDims,
+  rectPerimeterFt,
+  parseRectDimsFromStr,
+  DIMENSION_VIEW_STORAGE_PREFIX,
+  loadStoredDimensionView,
+} from './duct-dims.js';
 
 function getGaugeWeightPerSF(gauge) {
   if (gauge === '22') return 1.406;
@@ -122,7 +134,7 @@ const LABOR_CATEGORIES = [
 
 const GROUP_DIMENSIONS = [
   { key: 'itemType',  label: 'Type',           icon: '🔧', extract: r => r._itemType },
-  { key: 'size',      label: 'Size',           icon: '📐', extract: r => r._size },
+  { key: 'size',      label: 'Size',           icon: '📐', extract: r => getCompilerDisplaySize(r, _dimensionView) },
   { key: 'shape',     label: 'Shape',          icon: '⬡',  extract: r => r._shape },
   { key: 'phase',     label: 'Phase',          icon: '🏷️', extract: r => r.phase || 'unassigned' },
   { key: 'costGroup', label: 'Cost Group',     icon: '💰', extract: r => r.costGroup || 'ungrouped' },
@@ -175,6 +187,9 @@ let _selMeasIds = null;   // Set or null
 let _selFitIds = null;
 let _selStackIds = null;
 
+// Display-only: internal (plans) vs true (outer shell) for Size column and grouping
+let _dimensionView = 'internal';
+
 // ── CSS ───────────────────────────────────────────────────────────────
 const CSS = `
 .compiler { font-size: 12px; color: #e0e0e0; display: flex; flex-direction: column; height: 100%; }
@@ -182,6 +197,12 @@ const CSS = `
 .cmp-scope button { flex: 1; background: #1a1a2e; border: 1px solid #0f3460; color: #a0a0c0; padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.15s; }
 .cmp-scope button.active { background: #e94560; border-color: #e94560; color: #fff; }
 .cmp-scope button:hover:not(.active) { border-color: #1a4080; color: #e0e0e0; }
+.cmp-dim-view { display: flex; gap: 4px; padding: 4px 10px 6px; align-items: center; border-bottom: 1px solid #0f3460; flex-wrap: wrap; }
+.cmp-dim-view .cmp-dim-label { font-size: 10px; color: #888; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 4px; }
+.cmp-dim-view button { flex: none; background: #1a1a2e; border: 1px solid #0f3460; color: #a0a0c0; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 700; transition: all 0.15s; }
+.cmp-dim-view button.active { background: #4dabf7; border-color: #4dabf7; color: #fff; }
+.cmp-dim-view button:hover:not(.active) { border-color: #1a4080; color: #e0e0e0; }
+.cmp-dim-hint { font-size: 9px; color: #555; margin-left: 4px; }
 .cmp-reset-all { flex: none !important; background: none; border: 1px solid #ff6b6b; color: #ff6b6b; padding: 4px 10px; border-radius: 5px; cursor: pointer; font-size: 10px; font-weight: 600; transition: all 0.15s; white-space: nowrap; }
 .cmp-reset-all:hover { background: rgba(255,107,107,0.12); color: #ff8787; border-color: #ff8787; }
 .cmp-reset-all .cmp-reset-count { font-size: 9px; opacity: 0.7; margin-left: 2px; }
@@ -219,19 +240,35 @@ const CSS = `
 .cmp-fp-actions button:hover { color: #ffd43b; }
 
 /* Results table */
-.cmp-results { flex: 1; overflow: auto; padding: 0 6px 8px; }
-.cmp-table { width: 100%; border-collapse: collapse; }
+.cmp-results { flex: 1; overflow: auto; padding: 0 6px 8px; min-width: 0; background: #16213e; }
+.cmp-table { width: max-content; min-width: 100%; border-collapse: collapse; background: #16213e; }
+.cmp-table th:first-child,
+.cmp-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #16213e;
+  border-right: 1px solid rgba(15,52,96,0.55);
+}
 .cmp-table th { position: sticky; top: 0; background: #16213e; text-align: left; padding: 5px 6px; font-size: 10px; color: #a0a0c0; text-transform: uppercase; letter-spacing: 0.3px; border-bottom: 1px solid #0f3460; white-space: nowrap; z-index: 2; }
+.cmp-table th:first-child { z-index: 6; }
 .cmp-table th.num { text-align: right; }
-.cmp-table td { padding: 4px 6px; border-bottom: 1px solid rgba(15,52,96,0.4); white-space: nowrap; }
+.cmp-table td { padding: 4px 6px; border-bottom: 1px solid rgba(15,52,96,0.4); white-space: nowrap; background: #16213e; }
 .cmp-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.cmp-table tr.group-header td { font-weight: 600; cursor: pointer; user-select: none; }
-.cmp-table tr.group-header:hover td { background: rgba(233,69,96,0.06); }
+.cmp-table tr.group-header td { font-weight: 600; cursor: pointer; user-select: none; background: #16213e; }
+.cmp-table tr.group-header:hover td,
+.cmp-table tr.group-header:hover td:first-child { background: rgba(233,69,96,0.06); }
 .cmp-table tr.depth-0 td { color: #e0e0e0; font-size: 12px; border-bottom: 1px solid #0f3460; }
-.cmp-table tr.depth-1 td { color: #c0c0d0; font-size: 11px; padding-left: 18px; }
-.cmp-table tr.depth-2 td { color: #a0a0b8; font-size: 11px; padding-left: 32px; }
-.cmp-table tr.depth-3 td { color: #8888a0; font-size: 10px; padding-left: 46px; }
-.cmp-table tr.grand-total td { font-weight: 700; color: #e94560; border-top: 2px solid #e94560; font-size: 12px; }
+.cmp-table tr.depth-1 td { color: #c0c0d0; font-size: 11px; }
+.cmp-table tr.depth-1 td:first-child { padding-left: 18px; }
+.cmp-table tr.depth-2 td { color: #a0a0b8; font-size: 11px; }
+.cmp-table tr.depth-2 td:first-child { padding-left: 32px; }
+.cmp-table tr.depth-3 td { color: #8888a0; font-size: 10px; }
+.cmp-table tr.depth-3 td:first-child { padding-left: 46px; }
+.cmp-table tr.grand-total td,
+.cmp-table tr.grand-total td:first-child { font-weight: 700; color: #e94560; border-top: 2px solid #e94560; font-size: 12px; background: #16213e; }
+.cmp-table tr.cmp-delta-row td,
+.cmp-table tr.cmp-delta-row td:first-child { background: #16213e; }
 .cmp-toggle { display: inline-block; width: 14px; font-size: 10px; color: #555; }
 .cmp-empty { text-align: center; color: #555; padding: 40px 20px; }
 .cmp-empty-icon { font-size: 32px; margin-bottom: 8px; }
@@ -327,17 +364,21 @@ function getLaborRate() {
   return (_projectRateTable && _projectRateTable.laborRatePerHr) || 45;
 }
 
-let _companyDefaultsCache = null;
-function _getCompanyDefaults() {
-  if (_companyDefaultsCache) return _companyDefaultsCache;
-  try { _companyDefaultsCache = JSON.parse(localStorage.getItem('isplan_labor_company') || '{}'); }
-  catch (e) { _companyDefaultsCache = {}; }
-  return _companyDefaultsCache;
+function _resolvePbMaterialCost(keys, fallback) {
+  const cm = loadCompanyMaterialDefaults();
+  for (const key of keys) {
+    if (!key) continue;
+    const pb = _priceBookCache && _priceBookCache[key];
+    if (pb && pb.materialCost != null) return pb.materialCost;
+    const co = getCompanyMaterialCost(key, cm);
+    if (co != null) return co;
+  }
+  return fallback != null ? fallback : null;
 }
 
 function _laborDefaultFallback(baseKey, catKey) {
   // 1. Company-wide defaults (localStorage)
-  const cd = _getCompanyDefaults();
+  const cd = loadCompanyLaborDefaults();
   const cdKey = baseKey + '-lc-' + catKey;
   if (cd[cdKey] && cd[cdKey].laborHrs) return cd[cdKey].laborHrs;
   const cdBase = baseKey.replace(/-(mw)?\d+(x\d+)?$/, '') + '-lc-' + catKey;
@@ -348,6 +389,20 @@ function _laborDefaultFallback(baseKey, catKey) {
   const baseOnly = baseKey.replace(/-(mw)?\d+(x\d+)?$/, '');
   if (baseOnly !== baseKey && LABOR_DEFAULTS[baseOnly] && LABOR_DEFAULTS[baseOnly][catKey]) return LABOR_DEFAULTS[baseOnly][catKey];
   return 0;
+}
+
+function resolveRectDuctShellMatPerFt(trueDimsStr, gauge) {
+  const parsed = parseRectDimsFromStr(trueDimsStr);
+  if (!parsed) return null;
+  const sizeKey = 'duct-rect-' + trueDimsStr;
+  const fromPb = _resolvePbMaterialCost([sizeKey + '-g' + gauge, sizeKey, 'duct-rect'], null);
+  if (fromPb != null) return fromPb;
+  const perim = 2 * (parsed.W + parsed.H);
+  const wPerLF = (perim / 12) * getGaugeWeightPerSF(gauge);
+  const shop = getCompilerShopSettings();
+  const pricePerLb = shop.sheetMetalPricePerLb || 0;
+  if (pricePerLb <= 0) return null;
+  return wPerLF * pricePerLb;
 }
 
 function getPriceBookLaborBreakdown(baseKey) {
@@ -365,21 +420,30 @@ function getPriceBookLaborBreakdown(baseKey) {
   return result;
 }
 
+function resolveDuctRunLaborBreakdown(...keys) {
+  for (const key of keys) {
+    if (!key) continue;
+    const raw = getPriceBookLaborBreakdown(key);
+    if (Object.keys(raw).length > 0) return normalizeDuctRunLaborRates(raw);
+  }
+  return normalizeDuctRunLaborRates({});
+}
+
 function getHangerLabel(hangerKey) {
   const def = HANGER_DEFAULTS.types && HANGER_DEFAULTS.types[hangerKey];
   return def ? def.label : hangerKey;
 }
 
 function getHangerMaterialEach(hangerKey) {
-  const pb = _priceBookCache && _priceBookCache[hangerKey];
-  if (pb && pb.materialCost != null) return pb.materialCost;
+  const resolved = _resolvePbMaterialCost([hangerKey], null);
+  if (resolved != null) return resolved;
   const def = HANGER_DEFAULTS.pricing && HANGER_DEFAULTS.pricing[hangerKey];
   return def && def.materialCost != null ? def.materialCost : 0;
 }
 
 function getHangerMaterialRate(hangerKey) {
-  const pb = _priceBookCache && _priceBookCache[hangerKey];
-  if (pb && pb.materialCost != null) return pb.materialCost;
+  const resolved = _resolvePbMaterialCost([hangerKey], null);
+  if (resolved != null) return resolved;
   const def = HANGER_DEFAULTS.pricing && HANGER_DEFAULTS.pricing[hangerKey];
   if (!def) return 0;
   if (def.materialUnit === 'LF' && def.materialCostPerLf != null) return def.materialCostPerLf;
@@ -800,7 +864,7 @@ function parseDuctSizeForHanger(dims) {
 }
 
 function findAutoHangerRule(m, shape) {
-  const dims = parseDuctSizeForHanger(m.duct && m.duct.dims);
+  const dims = parseDuctSizeForHanger(getHangerSizingDims(m.duct, m.lined));
   for (const rule of (HANGER_DEFAULTS.autoRules || [])) {
     const applies = rule.appliesTo || {};
     const shapes = applies.shape || [];
@@ -824,8 +888,8 @@ function buildAutoHangerForMeasurement(m, lengthFt, shape) {
     id: 'auto-hanger-' + m.id + '-' + rule.id,
     hangerKey: rule.hangerKey,
     quantity: qty,
-    size: m.duct.dims || '',
-    ductSize: m.duct.dims || '',
+    size: getHangerSizingDims(m.duct, m.lined) || '',
+    ductSize: getHangerSizingDims(m.duct, m.lined) || '',
     hangingHeightFt: m.hangerHeightFt != null ? m.hangerHeightFt : null,
     spacingFt: rule.spacingFt,
     phase: m.phase || 'rough',
@@ -940,9 +1004,26 @@ function _resolveHvacLabor(f, existingRows, defaultRate) {
   return result;
 }
 
+function resolveFittingLinerFromMeasurement(f, measById) {
+  let linerIn = parseFloat(f.linerThickness || f.liner) || 0;
+  let lined = !!f.lined;
+  if (!linerIn && f.sourceMeasurementId != null && measById) {
+    const parent = measById.get(f.sourceMeasurementId);
+    if (parent && parent.lined && parent.duct && parent.duct.type === 'rect') {
+      linerIn = parseFloat(parent.duct.liner) || 0;
+      lined = linerIn > 0;
+    }
+  }
+  return { linerIn, lined };
+}
+
 function normalizeRows(allPageData, drawingNames) {
   const rows = [];
   const labRate = getLaborRate();
+  const measById = new Map();
+  for (const pd of allPageData) {
+    for (const m of (pd.measurements || [])) measById.set(m.id, m);
+  }
 
   for (const pd of allPageData) {
     const page = pd.pageNum || 0;
@@ -962,20 +1043,35 @@ function normalizeRows(allPageData, drawingNames) {
       if (isFlex && !matPerFt) {
         matPerFt = getFlexMaterialCostPerFt(m.duct.flexColor, m.duct.dims, _priceBookCache);
       }
-      // Liner adder: if duct is lined, lookup $/SF from Price Book by liner thickness
+
+      const rectDimSet = shape === 'rect' ? resolveRectDuctDimensionSet(m.duct, m.lined) : null;
+      const pricingDimsStr = rectDimSet
+        ? (rectDimSet.hasLiner ? rectDimSet.trueStr : rectDimSet.internalStr)
+        : (m.duct.dims || '');
+
+      // Liner adder: internal airway surface only (stored dims = internal)
       let linerPerFt = 0;
       if (m.lined && m.duct.liner > 0) {
-        const dims = (m.duct.dims || '').split('x');
         let perimFt = 0;
-        if (dims.length === 2) { perimFt = (2 * (parseFloat(dims[0]) + parseFloat(dims[1]))) / 12; }
-        else if (dims.length === 1) { perimFt = (Math.PI * parseFloat(dims[0])) / 12; }
-        // Find matching liner option by thickness
+        if (rectDimSet) {
+          perimFt = rectPerimeterFt(rectDimSet.internal.W, rectDimSet.internal.H);
+        } else {
+          const dims = (m.duct.dims || '').split('x');
+          if (dims.length === 2) { perimFt = (2 * (parseFloat(dims[0]) + parseFloat(dims[1]))) / 12; }
+          else if (dims.length === 1) { perimFt = (Math.PI * parseFloat(dims[0])) / 12; }
+        }
         const linerThick = m.duct.liner;
         const linerOpt = LINER_OPTIONS.find(o => o.thickness === linerThick) || LINER_OPTIONS[0];
         const linerSF = getLinerMaterialCostPerSF(linerOpt.key, _priceBookCache);
         linerPerFt = perimFt * linerSF;
       }
+
       const rate = m.laborRate || labRate;
+      const mOvrPre = m._overrides || {};
+      if (rectDimSet && rectDimSet.hasLiner && mOvrPre.materialCost == null) {
+        const shellPerFt = resolveRectDuctShellMatPerFt(rectDimSet.trueStr, m.gauge || '26');
+        if (shellPerFt != null) matPerFt = shellPerFt;
+      }
       let matCost = (matPerFt + linerPerFt) * lengthFt;
 
       const ductKey = isFlex
@@ -983,8 +1079,8 @@ function normalizeRows(allPageData, drawingNames) {
         : (shape === 'rect' ? 'duct-rect' : shape === 'oval' ? 'duct-oval' : 'duct-round');
       const sizeKey = isFlex
         ? getFlexPriceBookKey(m.duct.flexColor, m.duct.dims)
-        : ductKey + '-' + (m.duct.dims || '');
-      const laborBreakdown = getPriceBookLaborBreakdown(sizeKey);
+        : ductKey + '-' + pricingDimsStr;
+      const laborBreakdown = resolveDuctRunLaborBreakdown(sizeKey, ductKey);
 
       const laborCatHrs = {};
       const laborCatCost = {};
@@ -1032,8 +1128,14 @@ function normalizeRows(allPageData, drawingNames) {
       const hasOverride = Object.keys(mOvr).length > 0;
 
       const flexLabel = isFlex ? ('Flex ' + capitalize(m.duct.flexColor || 'black')) : null;
+      const sizeInternal = rectDimSet ? rectDimSet.internalStr : (m.duct.dims || '?');
+      const sizeTrue = rectDimSet ? rectDimSet.trueStr : sizeInternal;
       rows.push({
-        _itemType: isFlex ? 'Flex Duct' : 'Duct Run', _size: m.duct.dims || '?', _shape: flexLabel || capitalize(shape),
+        _itemType: isFlex ? 'Flex Duct' : 'Duct Run',
+        _size: sizeInternal,
+        _sizeInternal: sizeInternal,
+        _sizeTrue: sizeTrue,
+        _shape: flexLabel || capitalize(shape),
         _page: page, _drawingId: drawingId, _drawingName: drawingName,
         _lengthFt: lengthFt, _matCost: matCost, _laborHrs: laborHrs,
         _laborCost: finalLaborCost, _totalCost: finalTotal,
@@ -1048,11 +1150,16 @@ function normalizeRows(allPageData, drawingNames) {
         _lined: m.lined || false, _linerPerFt: linerPerFt,
       });
 
-      addInsulationRows(rows, {
+      const insItem = {
         ...m,
         kind: 'duct',
         lengthFt,
-      }, {
+        duct: m.duct,
+      };
+      if (rectDimSet && rectDimSet.hasLiner) {
+        insItem.duct = { ...m.duct, dims: rectDimSet.trueStr };
+      }
+      addInsulationRows(rows, insItem, {
         page, drawingId, drawingName,
         sourceType: 'measurement',
         sourceId: m.id,
@@ -1076,6 +1183,7 @@ function normalizeRows(allPageData, drawingNames) {
           ...m,
           kind: 'duct',
           lengthFt,
+          duct: getDuctWithPricingDims(m.duct, m.lined),
         }, {
           page, drawingId, drawingName,
           sourceType: 'measurement',
@@ -1142,6 +1250,10 @@ function normalizeRows(allPageData, drawingNames) {
       }
 
       const shape = inferFittingShape(f);
+      const { linerIn: fitLinerIn, lined: fitLined } = resolveFittingLinerFromMeasurement(f, measById);
+      const fitDimSet = (shape === 'rect' && f.sizeA)
+        ? resolveRectFittingDimensionSetFromSizes(f.sizeA, f.sizeB, fitLinerIn, fitLined || fitLinerIn > 0)
+        : null;
 
       const prefix = shape === 'rect' ? 'rect' : (f.roundType || 'spiral');
       // rectTap already has 'rect' prefix baked in — don't double-prefix
@@ -1153,11 +1265,10 @@ function normalizeRows(allPageData, drawingNames) {
 
       // Material cost: use stored value, or look up from price book/defaults
       let matCost = f.materialCost || 0;
-      if (!matCost && _priceBookCache) {
-        const pbEntry = _priceBookCache[sizeKey];
-        if (pbEntry && pbEntry.materialCost != null) {
-          matCost = pbEntry.materialCost;
-        }
+      if (!matCost) {
+        const gauge = f.gauge || '26';
+        const resolved = _resolvePbMaterialCost([sizeKey, sizeKey + '-g' + gauge], null);
+        if (resolved != null) matCost = resolved;
       }
       if (!matCost && SNAPLOCK_DEFAULTS[sizeKey] && SNAPLOCK_DEFAULTS[sizeKey]['26'] != null) {
         matCost = SNAPLOCK_DEFAULTS[sizeKey]['26'];
@@ -1174,50 +1285,60 @@ function normalizeRows(allPageData, drawingNames) {
       }
       // Plenum: flat pricing, no size dependency
       if (!matCost && baseKey === 'rect-plenum') {
-        const pEntry = _priceBookCache && _priceBookCache['rect-plenum'];
-        matCost = (pEntry && pEntry.materialCost != null) ? pEntry.materialCost : RECT_PLENUM_DEFAULT;
+        matCost = _resolvePbMaterialCost(['rect-plenum'], RECT_PLENUM_DEFAULT) || 0;
       }
       // Rect flex connector fallback: flat pricing from defaults by min-width class
       if (!matCost && shape === 'rect' && baseKey === 'rect-flex-conn') {
-        const mainDims = parseRectDims(f.sizeA);
+        const mainDims = fitDimSet ? fitDimSet.mainTrue : parseRectDims(f.sizeA);
         if (mainDims) {
-          const mwMax = findMinWidthClass(mainDims.W, mainDims.H);
+          const mwMax = findFlexConnMinWidthClass(mainDims.W, mainDims.H);
           const mwKeyG = baseKey + '-mw' + mwMax + '-g' + (f.gauge || '26');
           const mwKey  = baseKey + '-mw' + mwMax;
-          const mwEntry = _priceBookCache && (_priceBookCache[mwKeyG] || _priceBookCache[mwKey]);
-          if (mwEntry && mwEntry.materialCost != null) {
-            matCost = mwEntry.materialCost;
-          } else if (RECT_FLEX_CONN_DEFAULTS[mwMax] != null) {
-            matCost = RECT_FLEX_CONN_DEFAULTS[mwMax];
-          }
+          const legacyKey = baseKey + '-mw' + normalizeFlexConnMinWidthKey(mwMax);
+          const flexResolved = _resolvePbMaterialCost(
+            [mwKeyG, mwKey, legacyKey],
+            RECT_FLEX_CONN_DEFAULTS[mwMax] ?? RECT_FLEX_CONN_DEFAULTS[normalizeFlexConnMinWidthKey(mwMax)] ?? null
+          );
+          if (flexResolved != null) matCost = flexResolved;
         }
       }
       // Rect fitting fallback: min-width-class price book override → SA-based auto-calc
       if (!matCost && shape === 'rect' && RECT_FITTING_SA[baseKey]) {
-        const mainDims = parseRectDims(f.sizeA);
-        const branchDims = parseRectDims(f.sizeB);
+        const mainDims = fitDimSet ? fitDimSet.mainTrue : parseRectDims(f.sizeA);
+        const branchDims = fitDimSet && fitDimSet.branchTrue
+          ? fitDimSet.branchTrue
+          : (fitDimSet && fitDimSet.branchInternal ? fitDimSet.branchInternal : parseRectDims(f.sizeB));
+        const linerMainDims = fitDimSet ? fitDimSet.mainInternal : mainDims;
+        const linerBranchDims = fitDimSet && fitDimSet.branchInternal
+          ? fitDimSet.branchInternal
+          : branchDims;
         if (mainDims) {
           const gauge = f.gauge || '26';
           const mwMax = findMinWidthClass(mainDims.W, mainDims.H);
           // Check Price Book min-width-class override (with or without gauge suffix)
           const mwKeyG = baseKey + '-mw' + mwMax + '-g' + gauge;
           const mwKey  = baseKey + '-mw' + mwMax;
-          const mwEntry = _priceBookCache && (_priceBookCache[mwKeyG] || _priceBookCache[mwKey]);
-          if (mwEntry && mwEntry.materialCost != null) {
-            matCost = mwEntry.materialCost;
+          const mwResolved = _resolvePbMaterialCost([mwKeyG, mwKey], null);
+          if (mwResolved != null) {
+            matCost = mwResolved;
           } else {
             const sa = calcRectFittingSA(baseKey, mainDims.W, mainDims.H,
                                          branchDims ? branchDims.W : undefined,
                                          branchDims ? branchDims.H : undefined);
             const shop = getCompilerShopSettings();
             matCost = sa * getGaugeWeightPerSF(gauge) * (shop.sheetMetalPricePerLb || 0);
-            // Add liner: if fitting is explicitly lined OR if a liner option has pricing in PB
-            const _linerOpt = (f.lined && f.linerThickness)
-              ? (LINER_OPTIONS.find(o => o.thickness === f.linerThickness) || LINER_OPTIONS[0])
-              : LINER_OPTIONS[LINER_OPTIONS.length - 1]; // default to largest (1.5")
+            const useFitLiner = fitLined || fitLinerIn > 0 || f.lined;
+            const _linerOpt = (useFitLiner && fitLinerIn)
+              ? (LINER_OPTIONS.find(o => o.thickness === fitLinerIn) || LINER_OPTIONS[0])
+              : ((f.lined && f.linerThickness)
+                ? (LINER_OPTIONS.find(o => o.thickness === f.linerThickness) || LINER_OPTIONS[0])
+                : LINER_OPTIONS[LINER_OPTIONS.length - 1]);
             const _linerSF = getLinerMaterialCostPerSF(_linerOpt.key, _priceBookCache);
-            if (_linerSF > 0) {
-              matCost += sa * _linerSF;
+            if (_linerSF > 0 && useFitLiner && linerMainDims) {
+              const linerSa = calcRectFittingSA(baseKey, linerMainDims.W, linerMainDims.H,
+                linerBranchDims ? linerBranchDims.W : undefined,
+                linerBranchDims ? linerBranchDims.H : undefined);
+              matCost += linerSa * _linerSF;
             }
             // Add fitting-specific shop overhead (check PB override first, then defaults)
             const _shopKey = baseKey + '-mw' + mwMax + '-shop';
@@ -1247,10 +1368,15 @@ function normalizeRows(allPageData, drawingNames) {
       let bd = getPriceBookLaborBreakdown(sizeKey);
       if (Object.keys(bd).length === 0) bd = getPriceBookLaborBreakdown(baseKey);
       if (Object.keys(bd).length === 0 && shape === 'rect') {
-        const mainDims = parseRectDims(f.sizeA);
+        const mainDims = fitDimSet ? fitDimSet.mainTrue : parseRectDims(f.sizeA);
         if (mainDims) {
-          const mwMax = findMinWidthClass(mainDims.W, mainDims.H);
+          const mwMax = baseKey === 'rect-flex-conn'
+            ? findFlexConnMinWidthClass(mainDims.W, mainDims.H)
+            : findMinWidthClass(mainDims.W, mainDims.H);
           bd = getPriceBookLaborBreakdown(baseKey + '-mw' + mwMax);
+          if (Object.keys(bd).length === 0 && baseKey === 'rect-flex-conn') {
+            bd = getPriceBookLaborBreakdown(baseKey + '-mw' + normalizeFlexConnMinWidthKey(mwMax));
+          }
         }
       }
 
@@ -1296,9 +1422,16 @@ function normalizeRows(allPageData, drawingNames) {
       const fTotal = (fOvr.totalCost != null) ? fOvr.totalCost : (matCost + laborCost);
       const fHasOvr = Object.keys(fOvr).length > 0;
 
+      const fitSizeInternal = fitDimSet
+        ? fitDimSet.internalStr
+        : (f.sizeA + (f.sizeB ? '×' + f.sizeB : ''));
+      const fitSizeTrue = fitDimSet ? fitDimSet.trueStr : fitSizeInternal;
       rows.push({
         _itemType: FITTING_NAMES[f.type] || f.type,
-        _size: f.sizeA + (f.sizeB ? '×' + f.sizeB : ''), _shape: capitalize(shape),
+        _size: fitSizeInternal,
+        _sizeInternal: fitSizeInternal,
+        _sizeTrue: fitSizeTrue,
+        _shape: capitalize(shape),
         _page: page, _drawingId: drawingId, _drawingName: drawingName,
         _lengthFt: 0, _matCost: matCost, _laborHrs: laborHrs,
         _laborCost: laborCost, _totalCost: fTotal,
@@ -1310,6 +1443,7 @@ function normalizeRows(allPageData, drawingNames) {
         phase: f.phase || null, costGroup: f.costGroup || null, gauge: f.gauge || null,
         systemSymbol: f.systemSymbol || null,
         _sourceType: 'fitting', _sourceId: f.id,
+        _lined: fitLined || !!f.lined,
       });
       addConnectorRows(rows, {
         ...f,
@@ -1344,6 +1478,14 @@ function normalizeRows(allPageData, drawingNames) {
         const stIsDuct = it.type === 'ductrun' || it.type === 'flexrun';
         const stIsFlex = it.type === 'flexrun';
         let stLinerPerFt = 0;
+        const stRectDimSet = (stIsDuct && shape === 'rect' && it.sizeA && it.sizeB)
+          ? resolveRectDuctDimensionSetFromSizes(it.sizeA, it.sizeB, it.linerThickness || it.liner, it.lined)
+          : null;
+        const stFitLinerIn = parseFloat(it.linerThickness || it.liner) || 0;
+        const stFitLined = it.lined || stFitLinerIn > 0;
+        const stFitDimSet = (!stIsDuct && shape === 'rect' && it.sizeA)
+          ? resolveRectFittingDimensionSetFromSizes(it.sizeA, it.sizeB, stFitLinerIn, stFitLined)
+          : null;
 
         if (stIsDuct) {
           // Vertical duct run: parse rise/drop as length
@@ -1352,23 +1494,26 @@ function normalizeRows(allPageData, drawingNames) {
           if (stLengthFt > 0) {
             const isRect = shape === 'rect' || shape === 'oval';
             if (isRect && it.sizeA && it.sizeB) {
-              const w = parseFloat(it.sizeA) || 24, h = parseFloat(it.sizeB) || 12;
-              const perim = 2 * (w + h);
-              const wPerLF = (perim / 12) * getGaugeWeightPerSF(stGauge);
+              const outerW = stRectDimSet ? stRectDimSet.true.W : (parseFloat(it.sizeA) || 24);
+              const outerH = stRectDimSet ? stRectDimSet.true.H : (parseFloat(it.sizeB) || 12);
+              const innerW = stRectDimSet ? stRectDimSet.internal.W : outerW;
+              const innerH = stRectDimSet ? stRectDimSet.internal.H : outerH;
+              const perimOuter = 2 * (outerW + outerH);
+              const wPerLF = (perimOuter / 12) * getGaugeWeightPerSF(stGauge);
               stMatCost = wPerLF * (getCompilerShopSettings().sheetMetalPricePerLb || 0) * stLengthFt;
-              // Liner
+              // Liner: internal surface
               if (it.lined) {
                 const _lo = (it.linerThickness || it.liner)
                   ? (LINER_OPTIONS.find(o => o.thickness === (it.linerThickness || it.liner)) || LINER_OPTIONS[0])
                   : LINER_OPTIONS[LINER_OPTIONS.length - 1];
                 const _le = _priceBookCache ? _priceBookCache[_lo.key] : null;
                 const _lsf = (_le && _le.materialCost != null) ? _le.materialCost : 0;
-                stLinerPerFt = (perim / 12) * _lsf;
+                stLinerPerFt = rectPerimeterFt(innerW, innerH) * _lsf;
                 if (_lsf > 0) stMatCost += stLinerPerFt * stLengthFt;
               }
-              // Shop OH by perim class
+              // Shop OH by outer perim class
               let pcM = 168;
-              for (const pc of RECT_PERIM_CLASSES) { if (perim <= pc.maxPerim) { pcM = pc.maxPerim; break; } }
+              for (const pc of RECT_PERIM_CLASSES) { if (perimOuter <= pc.maxPerim) { pcM = pc.maxPerim; break; } }
               if (RECT_DUCT_SHOP_DEFAULTS[pcM] != null) stMatCost += RECT_DUCT_SHOP_DEFAULTS[pcM] * stLengthFt;
             } else if (stIsFlex) {
               const perFt = getFlexMaterialCostPerFt(it.flexColor, it.sizeA, _priceBookCache);
@@ -1377,62 +1522,84 @@ function normalizeRows(allPageData, drawingNames) {
               // Round duct
               const dia = parseFloat(it.sizeA) || 14;
               const sizeKey = (stRoundType === 'snaplock' ? 'duct-snaplock' : 'duct-spiral') + '-' + Math.round(dia);
-              const pbE = _priceBookCache && _priceBookCache[sizeKey];
-              if (pbE && pbE.materialCost != null) stMatCost = pbE.materialCost * stLengthFt;
-              else if (SPIRAL_DEFAULTS[sizeKey] && SPIRAL_DEFAULTS[sizeKey]['26'] != null) stMatCost = SPIRAL_DEFAULTS[sizeKey]['26'] * stLengthFt;
-              else if (SNAPLOCK_DEFAULTS[sizeKey] && SNAPLOCK_DEFAULTS[sizeKey]['26'] != null) stMatCost = SNAPLOCK_DEFAULTS[sizeKey]['26'] * stLengthFt;
+              const perFt = _resolvePbMaterialCost(
+                [sizeKey + '-g' + stGauge, sizeKey],
+                (SPIRAL_DEFAULTS[sizeKey] && SPIRAL_DEFAULTS[sizeKey][stGauge] != null) ? SPIRAL_DEFAULTS[sizeKey][stGauge]
+                  : (SNAPLOCK_DEFAULTS[sizeKey] && SNAPLOCK_DEFAULTS[sizeKey][stGauge] != null) ? SNAPLOCK_DEFAULTS[sizeKey][stGauge] : null
+              );
+              if (perFt != null) stMatCost = perFt * stLengthFt;
             }
           }
         } else {
           // Stack fitting: same pricing logic as canvas fittings
           const prefix = shape === 'rect' ? 'rect' : (stRoundType || 'spiral');
           const stBaseKey = it.type === 'rectTap' ? 'rectTap' : prefix + '-' + it.type;
-          const mainDims = parseRectDims(it.sizeA);
-          const branchDims = parseRectDims(it.sizeB);
+          const mainDims = stFitDimSet ? stFitDimSet.mainTrue : parseRectDims(it.sizeA);
+          const branchDims = stFitDimSet && stFitDimSet.branchTrue
+            ? stFitDimSet.branchTrue
+            : (stFitDimSet && stFitDimSet.branchInternal ? stFitDimSet.branchInternal : parseRectDims(it.sizeB));
+          const linerMainDims = stFitDimSet ? stFitDimSet.mainInternal : mainDims;
+          const linerBranchDims = stFitDimSet && stFitDimSet.branchInternal
+            ? stFitDimSet.branchInternal
+            : branchDims;
 
           if (shape === 'rect' && stBaseKey === 'rect-plenum') {
-            const pE = _priceBookCache && _priceBookCache['rect-plenum'];
-            stMatCost = (pE && pE.materialCost != null) ? pE.materialCost : RECT_PLENUM_DEFAULT;
+            stMatCost = _resolvePbMaterialCost(['rect-plenum'], RECT_PLENUM_DEFAULT) || 0;
           } else if (shape === 'rect' && stBaseKey === 'rect-flex-conn' && mainDims) {
-            const mw = findMinWidthClass(mainDims.W, mainDims.H);
-            const mwE = _priceBookCache && (_priceBookCache[stBaseKey + '-mw' + mw + '-g' + stGauge] || _priceBookCache[stBaseKey + '-mw' + mw]);
-            stMatCost = (mwE && mwE.materialCost != null) ? mwE.materialCost : (RECT_FLEX_CONN_DEFAULTS[mw] || 0);
+            const mw = findFlexConnMinWidthClass(mainDims.W, mainDims.H);
+            const mwKeys = [stBaseKey + '-mw' + mw + '-g' + stGauge, stBaseKey + '-mw' + mw, stBaseKey + '-mw' + normalizeFlexConnMinWidthKey(mw)];
+            stMatCost = _resolvePbMaterialCost(mwKeys, RECT_FLEX_CONN_DEFAULTS[mw] || RECT_FLEX_CONN_DEFAULTS[normalizeFlexConnMinWidthKey(mw)] || 0) || 0;
           } else if (shape === 'rect' && RECT_FITTING_SA[stBaseKey] && mainDims) {
+            const mwSt = findMinWidthClass(mainDims.W, mainDims.H);
+            const mwStKeys = [stBaseKey + '-mw' + mwSt + '-g' + stGauge, stBaseKey + '-mw' + mwSt];
+            const mwStMat = _resolvePbMaterialCost(mwStKeys, null);
             const sa = calcRectFittingSA(stBaseKey, mainDims.W, mainDims.H,
               branchDims ? branchDims.W : undefined, branchDims ? branchDims.H : undefined);
             const shop = getCompilerShopSettings();
-            stMatCost = sa * getGaugeWeightPerSF(stGauge) * (shop.sheetMetalPricePerLb || 0);
-            // Liner
-            const _lo2 = LINER_OPTIONS[LINER_OPTIONS.length - 1];
-            const _le2 = _priceBookCache ? _priceBookCache[_lo2.key] : null;
-            const _lsf2 = (_le2 && _le2.materialCost != null) ? _le2.materialCost : 0;
-            if (_lsf2 > 0) stMatCost += sa * _lsf2;
-            // Shop OH
-            const mw2 = findMinWidthClass(mainDims.W, mainDims.H);
-            const _sk = stBaseKey + '-mw' + mw2 + '-shop';
-            const _se = _priceBookCache && _priceBookCache[_sk];
-            let _soh = (_se && _se.materialCost != null) ? _se.materialCost : null;
-            if (_soh == null) {
-              if ((stBaseKey === 'rect-reducer' || stBaseKey === 'rect-eccReducer') && RECT_REDUCER_SHOP_DEFAULTS[mw2] != null) _soh = RECT_REDUCER_SHOP_DEFAULTS[mw2];
-              else if (stBaseKey === 'rect-endcap' && RECT_ENDCAP_SHOP_DEFAULTS[mw2] != null) _soh = RECT_ENDCAP_SHOP_DEFAULTS[mw2];
-              else if (stBaseKey === 'rect-transition' && RECT_TRANSITION_SHOP_DEFAULTS[mw2] != null) _soh = RECT_TRANSITION_SHOP_DEFAULTS[mw2];
-              else if (stBaseKey === 'rectTap' && RECT_TAP_SHOP_DEFAULTS[mw2] != null) _soh = RECT_TAP_SHOP_DEFAULTS[mw2];
-              else if (stBaseKey === 'rect-45el' && RECT_45EL_SHOP_DEFAULTS[mw2] != null) _soh = RECT_45EL_SHOP_DEFAULTS[mw2];
-              else {
-                const perim2 = 2 * (mainDims.W + mainDims.H);
-                let pcM2 = 168;
-                for (const pc of RECT_PERIM_CLASSES) { if (perim2 <= pc.maxPerim) { pcM2 = pc.maxPerim; break; } }
-                if (RECT_DUCT_SHOP_DEFAULTS[pcM2] != null) _soh = RECT_DUCT_SHOP_DEFAULTS[pcM2];
+            if (mwStMat != null) {
+              stMatCost = mwStMat;
+            } else {
+              stMatCost = sa * getGaugeWeightPerSF(stGauge) * (shop.sheetMetalPricePerLb || 0);
+              const useStFitLiner = stFitLined || stFitLinerIn > 0;
+              const _linerOptSt = (useStFitLiner && stFitLinerIn)
+                ? (LINER_OPTIONS.find(o => o.thickness === stFitLinerIn) || LINER_OPTIONS[0])
+                : LINER_OPTIONS[LINER_OPTIONS.length - 1];
+              const _linerSFSt = getLinerMaterialCostPerSF(_linerOptSt.key, _priceBookCache);
+              if (_linerSFSt > 0 && useStFitLiner && linerMainDims) {
+                const linerSaSt = calcRectFittingSA(stBaseKey, linerMainDims.W, linerMainDims.H,
+                  linerBranchDims ? linerBranchDims.W : undefined,
+                  linerBranchDims ? linerBranchDims.H : undefined);
+                stMatCost += linerSaSt * _linerSFSt;
               }
+              // Shop OH
+              const mw2 = findMinWidthClass(mainDims.W, mainDims.H);
+              const _sk = stBaseKey + '-mw' + mw2 + '-shop';
+              const _se = _priceBookCache && _priceBookCache[_sk];
+              let _soh = (_se && _se.materialCost != null) ? _se.materialCost : null;
+              if (_soh == null) {
+                if ((stBaseKey === 'rect-reducer' || stBaseKey === 'rect-eccReducer') && RECT_REDUCER_SHOP_DEFAULTS[mw2] != null) _soh = RECT_REDUCER_SHOP_DEFAULTS[mw2];
+                else if (stBaseKey === 'rect-endcap' && RECT_ENDCAP_SHOP_DEFAULTS[mw2] != null) _soh = RECT_ENDCAP_SHOP_DEFAULTS[mw2];
+                else if (stBaseKey === 'rect-transition' && RECT_TRANSITION_SHOP_DEFAULTS[mw2] != null) _soh = RECT_TRANSITION_SHOP_DEFAULTS[mw2];
+                else if (stBaseKey === 'rectTap' && RECT_TAP_SHOP_DEFAULTS[mw2] != null) _soh = RECT_TAP_SHOP_DEFAULTS[mw2];
+                else if (stBaseKey === 'rect-45el' && RECT_45EL_SHOP_DEFAULTS[mw2] != null) _soh = RECT_45EL_SHOP_DEFAULTS[mw2];
+                else {
+                  const perim2 = 2 * (mainDims.W + mainDims.H);
+                  let pcM2 = 168;
+                  for (const pc of RECT_PERIM_CLASSES) { if (perim2 <= pc.maxPerim) { pcM2 = pc.maxPerim; break; } }
+                  if (RECT_DUCT_SHOP_DEFAULTS[pcM2] != null) _soh = RECT_DUCT_SHOP_DEFAULTS[pcM2];
+                }
+              }
+              if (_soh != null && _soh > 0) stMatCost += _soh;
             }
-            if (_soh != null && _soh > 0) stMatCost += _soh;
           } else if (shape === 'round') {
             // Round fitting: check Price Book → spiral/snaplock defaults
             const sizeKey = stBaseKey + '-' + (it.sizeA || '');
-            const pbE = _priceBookCache && _priceBookCache[sizeKey];
-            if (pbE && pbE.materialCost != null) stMatCost = pbE.materialCost;
-            else if (SPIRAL_DEFAULTS[sizeKey] && SPIRAL_DEFAULTS[sizeKey]['26'] != null) stMatCost = SPIRAL_DEFAULTS[sizeKey]['26'];
-            else if (SNAPLOCK_DEFAULTS[sizeKey] && SNAPLOCK_DEFAULTS[sizeKey]['26'] != null) stMatCost = SNAPLOCK_DEFAULTS[sizeKey]['26'];
+            const stResolved = _resolvePbMaterialCost(
+              [sizeKey + '-g' + stGauge, sizeKey],
+              (SPIRAL_DEFAULTS[sizeKey] && SPIRAL_DEFAULTS[sizeKey][stGauge] != null) ? SPIRAL_DEFAULTS[sizeKey][stGauge]
+                : (SNAPLOCK_DEFAULTS[sizeKey] && SNAPLOCK_DEFAULTS[sizeKey][stGauge] != null) ? SNAPLOCK_DEFAULTS[sizeKey][stGauge] : null
+            );
+            if (stResolved != null) stMatCost = stResolved;
           }
         }
 
@@ -1440,20 +1607,33 @@ function normalizeRows(allPageData, drawingNames) {
         const stLabBaseKey = stIsDuct
           ? (stIsFlex ? getFlexPriceBookKey(it.flexColor, it.sizeA).replace(/-\d+$/, '') : (shape === 'rect' ? 'duct-rect' : shape === 'oval' ? 'duct-oval' : 'duct-round'))
           : (it.type === 'rectTap' ? 'rectTap' : (shape === 'rect' ? 'rect' : (stRoundType || 'spiral')) + '-' + it.type);
+        const stPricingDimsRaw = stRectDimSet
+          ? (stRectDimSet.hasLiner ? stRectDimSet.trueStr : stRectDimSet.internalStr)
+          : (stFitDimSet
+            ? (stFitDimSet.hasLiner ? stFitDimSet.trueStr : stFitDimSet.internalStr)
+            : (it.sizeB ? it.sizeA + 'x' + it.sizeB : (it.sizeA || '')));
+        const stPricingDims = String(stPricingDimsRaw).replace(/\u00d7/g, 'x');
+        const stUsePricingDims = (stIsDuct && shape === 'rect') || (stFitDimSet && shape === 'rect');
         const stSizeKey = stIsFlex
           ? getFlexPriceBookKey(it.flexColor, it.sizeA)
           : ((it.type === 'boot' && it.sizeA && it.sizeB)
             ? stLabBaseKey + '-' + it.sizeA + 'x' + it.sizeB
-            : stLabBaseKey + '-' + (it.sizeA || ''));
+            : stLabBaseKey + '-' + (stUsePricingDims ? stPricingDims : (it.sizeA || '')));
         let stBd = getPriceBookLaborBreakdown(stSizeKey);
         if (Object.keys(stBd).length === 0) stBd = getPriceBookLaborBreakdown(stLabBaseKey);
         if (Object.keys(stBd).length === 0 && shape === 'rect') {
-          const stMainDims = parseRectDims(it.sizeA);
+          const stMainDims = stFitDimSet ? stFitDimSet.mainTrue : parseRectDims(it.sizeA);
           if (stMainDims) {
-            const stMw = findMinWidthClass(stMainDims.W, stMainDims.H);
+            const stMw = stLabBaseKey === 'rect-flex-conn'
+              ? findFlexConnMinWidthClass(stMainDims.W, stMainDims.H)
+              : findMinWidthClass(stMainDims.W, stMainDims.H);
             stBd = getPriceBookLaborBreakdown(stLabBaseKey + '-mw' + stMw);
+            if (Object.keys(stBd).length === 0 && stLabBaseKey === 'rect-flex-conn') {
+              stBd = getPriceBookLaborBreakdown(stLabBaseKey + '-mw' + normalizeFlexConnMinWidthKey(stMw));
+            }
           }
         }
+        if (stIsDuct) stBd = normalizeDuctRunLaborRates(stBd);
         const stLabCatHrs = {};
         const stLabCatCost = {};
         let stLabCat = 'unassigned';
@@ -1498,9 +1678,18 @@ function normalizeRows(allPageData, drawingNames) {
         const stFlexLabel = stIsFlex ? ('Flex ' + capitalize(it.flexColor || 'black')) : null;
         const stDuctShapeLabel = stIsFlex ? stFlexLabel : (shape === 'round' && stRoundType === 'spiral' ? 'Spiral' : capitalize(shape));
 
+        const stSizeInternal = stRectDimSet
+          ? stRectDimSet.internalStr
+          : (stFitDimSet ? stFitDimSet.internalStr : (it.sizeA + (it.sizeB ? 'x' + it.sizeB : '')));
+        const stSizeTrue = stRectDimSet
+          ? stRectDimSet.trueStr
+          : (stFitDimSet ? stFitDimSet.trueStr : stSizeInternal);
         rows.push({
           _itemType: stIsDuct ? (stIsFlex ? 'Flex Duct' : 'Duct Run') : (FITTING_NAMES[it.type] || it.type),
-          _size: it.sizeA + (it.sizeB ? '×' + it.sizeB : ''), _shape: stIsDuct ? stDuctShapeLabel : capitalize(shape),
+          _size: stSizeInternal,
+          _sizeInternal: stSizeInternal,
+          _sizeTrue: stSizeTrue,
+          _shape: stIsDuct ? stDuctShapeLabel : capitalize(shape),
           _page: page, _drawingId: drawingId, _drawingName: drawingName,
           _lengthFt: stLengthFt, _matCost: stMatCost, _laborHrs: stLabHrs, _laborCost: stLabCost, _totalCost: stTotalCost,
           _laborCatHrs: stLabCatHrs, _laborCatCost: stLabCatCost, _laborCatLabel: stLabCat,
@@ -1659,6 +1848,12 @@ function renderCompiler() {
     <button class="${_scope === 'selection' ? 'active' : ''}" onclick="window._cmpSetScope('selection')">${_selMeasIds || _selFitIds || _selStackIds ? 'Selection (' + ((_selMeasIds ? _selMeasIds.size : 0) + (_selFitIds ? _selFitIds.size : 0) + (_selStackIds ? _selStackIds.size : 0)) + ')' : 'Selection'}</button>
     <button class="${_scope === 'project' ? 'active' : ''}" onclick="window._cmpSetScope('project')">Entire Project</button>${overrideCount > 0 ? `
     <button class="cmp-reset-all" onclick="window._cmpResetAllOverrides()" title="Reset all ${overrideCount} modified item${overrideCount !== 1 ? 's' : ''} back to calculated values">↩ Reset All<span class="cmp-reset-count">(${overrideCount})</span></button>` : ''}
+  </div>`;
+  html += `<div class="cmp-dim-view">
+    <span class="cmp-dim-label">Display size</span>
+    <button type="button" class="${_dimensionView === 'internal' ? 'active' : ''}" onclick="window._cmpSetDimensionView('internal')" title="Plan / internal airway size (what you entered)">Internal</button>
+    <button type="button" class="${_dimensionView === 'true' ? 'active' : ''}" onclick="window._cmpSetDimensionView('true')" title="True outer sheet-metal size (internal + liner each side)">True (outer)</button>
+    <span class="cmp-dim-hint">View only — costs always use true outer + internal liner</span>
   </div>`;
   // Grouping bar
   html += `<div class="cmp-groups"><div class="cmp-groups-label">Group by (drag to reorder)</div>`;
@@ -2047,11 +2242,51 @@ function _loadGrandAdj() {
   try { _grandAdj = JSON.parse(localStorage.getItem('isplan_grand_adj_' + _projectId) || '{}'); }
   catch (e) { _grandAdj = {}; }
 }
+
+function _loadDimensionView() {
+  _dimensionView = loadStoredDimensionView(_projectId);
+}
+
+function _saveDimensionView() {
+  if (!_projectId) return;
+  try {
+    localStorage.setItem(DIMENSION_VIEW_STORAGE_PREFIX + _projectId, _dimensionView);
+  } catch (e) { /* ignore */ }
+}
 function _saveGrandAdj() {
   if (!_projectId) return;
   const hasVals = Object.values(_grandAdj).some(v => v != null);
   if (hasVals) localStorage.setItem('isplan_grand_adj_' + _projectId, JSON.stringify(_grandAdj));
   else localStorage.removeItem('isplan_grand_adj_' + _projectId);
+}
+
+/** True when a compiled row belongs to the current canvas multi-select. */
+function rowMatchesSelectionFilter(r) {
+  if (r._sourceType === 'measurement' && _selMeasIds && _selMeasIds.has(r._sourceId)) return true;
+  if (r._sourceType === 'fitting' && _selFitIds && _selFitIds.has(r._sourceId)) return true;
+  if (r._sourceType === 'stack' && _selStackIds && _selStackIds.has(r._sourceStackId)) return true;
+
+  const parentMeasId = r._sourceMeasurementId != null
+    ? r._sourceMeasurementId
+    : (r.sourceMeasurementId != null ? r.sourceMeasurementId : null);
+  if (parentMeasId != null && _selMeasIds && _selMeasIds.has(parentMeasId)) {
+    if (r._sourceType === 'auto-hanger' || r._sourceType === 'hanger' || r._sourceType === 'auto-coupling') return true;
+  }
+
+  if (r._sourceType === 'insulation') {
+    if (r._insulationSourceType === 'measurement' && _selMeasIds && _selMeasIds.has(r._insulationSourceId)) return true;
+    if (r._insulationSourceType === 'fitting' && _selFitIds && _selFitIds.has(r._insulationSourceId)) return true;
+    if (r._insulationSourceType === 'stack' && _selStackIds && _selStackIds.has(r._sourceStackId)) return true;
+  }
+
+  if (r._sourceType === 'connector') {
+    if (r._connectorSourceType === 'measurement' && _selMeasIds && _selMeasIds.has(r._connectorSourceId)) return true;
+    if (r._connectorParentMeasurementId != null && _selMeasIds && _selMeasIds.has(r._connectorParentMeasurementId)) return true;
+    if (r._connectorSourceType === 'fitting' && _selFitIds && _selFitIds.has(r._connectorSourceId)) return true;
+    if (r._connectorSourceType === 'stack' && _selStackIds && _selStackIds.has(r._sourceStackId)) return true;
+  }
+
+  return false;
 }
 
 async function loadCompilerData() {
@@ -2062,6 +2297,7 @@ async function loadCompilerData() {
   await loadPriceBook();
   await loadProjectRate(_projectId);
   _loadGrandAdj();
+  _loadDimensionView();
 
   const drawings = await cGetByIndex('drawings', 'projectId', _projectId);
   _drawingNames = {};
@@ -2081,20 +2317,9 @@ async function loadCompilerData() {
 
   let rows = normalizeRows(allPageData, _drawingNames);
 
-  // In selection scope, filter to only selected item IDs
+  // In selection scope, filter to only selected item IDs (include derived rows: auto hangers, couplings, insulation, etc.)
   if (_scope === 'selection' && (_selMeasIds || _selFitIds || _selStackIds)) {
-    rows = rows.filter(r => {
-      if (r._sourceType === 'measurement' && _selMeasIds && _selMeasIds.has(r._sourceId)) return true;
-      if (r._sourceType === 'fitting' && _selFitIds && _selFitIds.has(r._sourceId)) return true;
-      if (r._sourceType === 'stack' && _selStackIds && _selStackIds.has(r._sourceStackId)) return true;
-      if (r._sourceType === 'connector') {
-        if (r._connectorSourceType === 'measurement' && _selMeasIds && _selMeasIds.has(r._connectorSourceId)) return true;
-        if (r._connectorParentMeasurementId != null && _selMeasIds && _selMeasIds.has(r._connectorParentMeasurementId)) return true;
-        if (r._connectorSourceType === 'fitting' && _selFitIds && _selFitIds.has(r._connectorSourceId)) return true;
-        if (r._connectorSourceType === 'stack' && _selStackIds && _selStackIds.has(r._sourceStackId)) return true;
-      }
-      return false;
-    });
+    rows = rows.filter(r => rowMatchesSelectionFilter(r));
   }
 
   _rows = rows;
@@ -2116,7 +2341,11 @@ const Compiler = {
     renderCompiler();
   },
   setDrawing(drawingId) { _drawingId = drawingId; if (_scope === 'selection') this.refresh(); },
-  setProject(projectId) { _projectId = projectId; this.refresh(); },
+  setProject(projectId) {
+    _projectId = projectId;
+    _loadDimensionView();
+    this.refresh();
+  },
 
   // Push canvas selection into compiler
   setSelection(measIds, fitIds, stackIds) {
@@ -2137,6 +2366,13 @@ const Compiler = {
 // ── Global handlers ───────────────────────────────────────────────────
 
 window._cmpSetScope = function(scope) { _scope = scope; Compiler.refresh(); };
+
+window._cmpSetDimensionView = function(mode) {
+  _dimensionView = mode === 'true' ? 'true' : 'internal';
+  _saveDimensionView();
+  renderCompiler();
+  if (typeof window.refreshMeasurementsPanel === 'function') window.refreshMeasurementsPanel();
+};
 
 window._cmpAddGroup = function(key) {
   if (!_activeGroups.includes(key)) { _activeGroups.push(key); _collapsed = {}; renderCompiler(); }

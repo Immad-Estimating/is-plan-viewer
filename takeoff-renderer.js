@@ -1,4 +1,5 @@
 import { HANGER_DEFAULTS } from './price-defaults.js';
+import { resolveRectDuctDimensionSet, getCanvasDuctSizeLabel } from './duct-dims.js';
 
 export function installTakeoffRenderer(ctx = {}) {
   const {
@@ -10,6 +11,7 @@ export function installTakeoffRenderer(ctx = {}) {
     getAutoHangerMarkers = function() { return []; },
     getHangerLabel = function(key) { return key; },
     getSelectedHangerMeasId = function() { return null; },
+    isMeasMultiSelected = function() { return false; },
     getAnnoSettings = function() { return { annoSize: 14, annoTextOpacity: 1, annoFillOpacity: 0.9 }; },
     inchesToPx,
     parseDimension,
@@ -18,6 +20,7 @@ export function installTakeoffRenderer(ctx = {}) {
     getFittingNames = function() { return {}; },
     getFittingExternalInsulation = function() { return { enabled: false }; },
     getDuctExternalInsulation = function(duct) { return duct && duct.externalInsulation ? duct.externalInsulation : { enabled: false }; },
+    getDimensionView = function() { return 'internal'; },
   } = ctx;
 
   // --- SMACNA elbow helper functions ---
@@ -37,9 +40,18 @@ export function installTakeoffRenderer(ctx = {}) {
     // Fallback: proportional visual size matching spiral duct code
     return Math.max(4, Math.min(30, D * 0.7)) * (getBaseScale() / 2);
   }
-  
-  
-  
+
+  function getRectDuctHalfWidthsPx(duct) {
+    const dimSet = resolveRectDuctDimensionSet(duct, duct.liner > 0);
+    if (!dimSet || !dimSet.hasLiner) {
+      return { outerHalfPx: getDuctHalfWidthPx(duct), innerHalfPx: null };
+    }
+    return {
+      outerHalfPx: getDuctHalfWidthPx({ ...duct, dims: dimSet.trueStr }),
+      innerHalfPx: getDuctHalfWidthPx({ ...duct, dims: dimSet.internalStr }),
+    };
+  }
+
   // Line-line intersection: p1 + t*d1 = p2 + s*d2. Returns intersection point or null if parallel.
   function lineLineIntersect(p1, d1, p2, d2) {
     const denom = d1.x * d2.y - d1.y * d2.x;
@@ -277,7 +289,13 @@ export function installTakeoffRenderer(ctx = {}) {
     if (points.length < 2) return;
     // Route flex duct to dedicated renderer
     if (duct.type === 'flex') { drawFlexDuctRun(points, duct, color); return; }
-    const halfW = getDuctHalfWidthPx(duct);
+    let halfW = getDuctHalfWidthPx(duct);
+    let innerHalfW = null;
+    if (duct.type === 'rect' && duct.liner > 0) {
+      const hw = getRectDuctHalfWidthsPx(duct);
+      halfW = hw.outerHalfPx;
+      innerHalfW = hw.innerHalfPx;
+    }
     const isSpiral = duct.type === 'spiral';
   
     // Step 1: Compute direction and perpendicular for each segment
@@ -413,13 +431,10 @@ export function installTakeoffRenderer(ctx = {}) {
       mCtx.globalAlpha = 1.0;
     }
   
-    // Step 5: Internal liner for rectangular duct
+    // Step 5: Internal liner for rectangular duct (outer = true size, inner = plan size)
     const linerInches = (duct.liner && duct.type === 'rect') ? duct.liner : 0;
-    if (linerInches > 0) {
-      const linerPx = inchesToPx(linerInches);
-      if (linerPx > 1) {
-        const innerHalfW = halfW - linerPx;
-        if (innerHalfW > 1) {
+    if (linerInches > 0 && innerHalfW != null && innerHalfW > 1) {
+          const linerPx = Math.max(1, halfW - innerHalfW);
           // Build inner wall paths (same logic as outer but with reduced offset)
           const innerLeftPath = [];
           const innerRightPath = [];
@@ -483,8 +498,6 @@ export function installTakeoffRenderer(ctx = {}) {
           }
           mCtx.globalAlpha = 1.0;
           mCtx.lineWidth = 2.5;
-        }
-      }
     }
   
     mCtx.restore();
@@ -495,9 +508,11 @@ export function installTakeoffRenderer(ctx = {}) {
     if (!m || !m.duct) return;
     const markers = getAutoHangerMarkers(m);
     if (markers.length === 0) return;
-    const selected = getSelectedHangerMeasId() === m.id;
+    const hangerPick = getSelectedHangerMeasId() === m.id;
+    const multiPick = isMeasMultiSelected(m.id);
+    const selected = hangerPick || multiPick;
     const preview = markers[0].preview;
-    const color = selected ? '#e94560' : '#ffaa00';
+    const color = selected ? (multiPick && !hangerPick ? '#ffd43b' : '#e94560') : '#ffaa00';
     const halfW = Math.max(1.5, getDuctHalfWidthPx(m.duct));
     const edgePad = Math.max(1, Math.min(4, halfW * 0.15));
     const markerHalf = halfW + edgePad;
@@ -512,7 +527,7 @@ export function installTakeoffRenderer(ctx = {}) {
   
     if (selected) {
       const first = markers[0];
-      const label = `${getHangerLabel(preview.rule.hangerKey)} ${m.duct.dims || ''}`;
+      const label = `${getHangerLabel(preview.rule.hangerKey)} ${getCanvasDuctSizeLabel(m.duct, m.lined || (m.duct.liner > 0), getDimensionView())}`;
       const detail = preview.wireTotal
         ? `${markers.length} @ ${preview.rule.spacingFt}ft • wire ${preview.wireTotal.toFixed(1)} LF`
         : (preview.strapTotal ? `${markers.length} @ ${preview.rule.spacingFt}ft • ${preview.strapTotal.toFixed(1)} LF` : `${markers.length} @ ${preview.rule.spacingFt}ft`);
