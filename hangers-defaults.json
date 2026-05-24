@@ -5,7 +5,7 @@
     "description": "Hanger and support defaults for IS Plan Viewer. Pricing and labor values are seed defaults; project or company Price Book overrides take priority. Auto spacing follows a simplified SMACNA-style maximum spacing model and should be verified against project specifications.",
     "units": {
       "pricing": "$/EA unless the pricing entry declares materialUnit LF",
-      "labor": "hrs/EA",
+      "labor": "hrs/EA unless the labor entry declares laborUnit LF",
       "spacing": "ft",
       "hangingHeight": "ft",
       "strapLength": "LF",
@@ -13,13 +13,26 @@
     }
   },
   "takeoffDefaults": {
+    "defaultHangerKey": "hanger-strap",
+    "ductDrawHangerKeys": [
+      "hanger-strap",
+      "hanger-trapeze",
+      "hanger-threaded-rod",
+      "hanger-spiral-wire",
+      "hanger-clevis",
+      "hanger-ring-band"
+    ],
     "strap": {
       "defaultHangingHeightFt": 2,
       "fastenerAllowanceFt": 0.5,
       "wasteFactor": 1.1,
       "roundWrap": "half-circumference",
       "rectWrap": "bottom-width",
-      "description": "Strap LF per hanger = two vertical drops + duct wrap allowance + fastener allowance, multiplied by waste factor."
+      "materialCostPerLf": 0.16,
+      "laborRoughHrsPerLf": 0.028,
+      "laborStockingHrsPerLf": 0,
+      "laborQcHrsPerLf": 0,
+      "description": "Strap LF per hanger = two vertical drops + duct wrap allowance + fastener allowance, multiplied by waste factor. Rough labor 0.028 h/LF strap (~11 min per hanger at default 2 ft drop on typical rect sizes; normal commercial SMACNA-style field support, not difficult-access)."
     },
     "spiralWire": {
       "defaultDropFt": 2,
@@ -137,7 +150,7 @@
     }
   },
   "pricing": {
-    "hanger-strap": { "materialCostPerLf": 0.45, "materialUnit": "LF" },
+    "hanger-strap": { "materialCostPerLf": 0.16, "materialUnit": "LF" },
     "hanger-threaded-rod": { "materialCost": 8.5 },
     "hanger-trapeze": { "materialCost": 22.0 },
     "hanger-clevis": { "materialCost": 12.0 },
@@ -156,7 +169,7 @@
     "hanger-wire-locking-gripper": { "materialCost": 2.25 }
   },
   "labor": {
-    "hanger-strap": { "rough": 0.08, "stocking": 0.01, "qc": 0.01 },
+    "hanger-strap": { "rough": 0.028, "stocking": 0, "qc": 0, "laborUnit": "LF" },
     "hanger-threaded-rod": { "rough": 0.16, "stocking": 0.02, "qc": 0.01 },
     "hanger-trapeze": { "rough": 0.28, "stocking": 0.04, "qc": 0.02 },
     "hanger-clevis": { "rough": 0.18, "stocking": 0.02, "qc": 0.01 },
@@ -194,13 +207,13 @@
       "description": "Default strap hanger for non-spiral round and snaplock duct."
     },
     {
-      "id": "rect-trapeze",
-      "hangerKey": "hanger-trapeze",
+      "id": "rect-strap",
+      "hangerKey": "hanger-strap",
       "appliesTo": { "source": "measurement", "shape": ["rect", "oval"] },
       "spacingFt": 10,
       "minCount": 1,
       "standardRef": "SMACNA simplified: rigid duct supports not over 10 ft apart; verify project/spec requirements.",
-      "description": "Trapeze support for rectangular and oval duct runs."
+      "description": "Default strap support for rectangular and oval duct runs (override per run in duct draw mode)."
     },
     {
       "id": "flex-strap",

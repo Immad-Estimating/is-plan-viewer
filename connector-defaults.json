@@ -7,7 +7,7 @@
       "jointLength": "LF",
       "coverageLength": "LF per material unit",
       "materialCost": "$ per material unit",
-      "labor": "hrs per application unit"
+      "labor": "hrs per LF-joint (sealant) or per material unit (legacy products)"
     }
   },
   "takeoffDefaults": {
@@ -36,7 +36,13 @@
       "materialCost": 38,
       "coveragePerUnit": 250,
       "wasteFactor": 1.1,
-      "laborHrsPerApplicationUnit": 0,
+      "laborHrsPerApplicationUnit": 0.014,
+      "laborUnit": "LF-joint",
+      "labor": {
+        "rough": 0.012,
+        "stocking": 0,
+        "qc": 0.002
+      },
       "displayColor": "#f8f9fa",
       "description": "Liquid mastic applied around duct or fitting joints. Coverage should be verified against product data and project specifications."
     },
@@ -114,6 +120,7 @@
       "eccReducer": 2,
       "endcap": 1,
       "coupling": 2,
+      "ductJoint": 1,
       "transition": 2,
       "sqwing": 2,
       "rectTap": 1,
@@ -172,7 +179,7 @@
           "label": "Rectangular Joint Mastic",
           "product": "water-based-duct-mastic",
           "appliesToShapes": ["rect"],
-          "appliesToJointTypes": ["duct-fitting", "fitting-fitting", "duct-duct"],
+          "appliesToJointTypes": ["slip-drive", "duct-fitting", "fitting-fitting", "duct-duct"],
           "quantityFormula": "jointLengthFt / coveragePerUnit * wasteFactor",
           "jointLengthFormula": "perimeterFt",
           "enabled": true

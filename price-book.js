@@ -1,4 +1,6 @@
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, RECT_FLEX_CONN_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, isDuctRunLaborKey, normalizeDuctRunLaborRates, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride, loadCompanyLaborDefaults, saveCompanyLaborDefaults, loadCompanyMaterialDefaults, saveCompanyMaterialDefaults, getCompanyMaterialCost } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, RECT_FLEX_CONN_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, isDuctRunLaborKey, normalizeDuctRunLaborRates, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, SQWING_VANE_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride, loadCompanyLaborDefaults, saveCompanyLaborDefaults, loadCompanyMaterialDefaults, saveCompanyMaterialDefaults, getCompanyMaterialCost, findRectDuctPerimeterClass, findMinWidthClass, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, loadHangerDefaults, loadTurningVaneDefaults, isHangerLaborKey, getHangerMaterialUnit, getHangerLaborUnit, sumHangerLaborCategoryHours, getHangerLaborMultiplier, formatHangerLaborUnitLabel, formatHangerMaterialUnitLabel, isTurningVaneAccessoryKey, resolveTurningVaneAccessoryMaterial } from './price-defaults.js';
+import { resolveRectFittingDimensionSetFromSizes } from './duct-dims.js';
+import { calculateSqwingVaneAssemblyCost } from './turning-vane-rules.js';
 import {
   calculateInsulationExample,
   getInsulationPriceBookLaborKey,
@@ -19,6 +21,38 @@ const INSULATION_TAPE_PRODUCT = 'foil-scrim-vapor-tape';
 
 function pbRectFitMinWidthClasses(activeKey) {
   return activeKey === 'rect-flex-conn' ? RECT_FLEX_CONN_MIN_WIDTH_CLASSES : RECT_MIN_WIDTH_CLASSES;
+}
+
+function parsePbNumeric(value) {
+  if (value === '' || value == null) return null;
+  var n = parseFloat(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function getHangerLaborCategories() {
+  return LABOR_CATEGORIES.filter(function(c) {
+    return c.key === 'rough' || c.key === 'stocking' || c.key === 'qc';
+  });
+}
+
+function getHangerSeedLaborDefault(baseKey, catKey) {
+  var labor = HANGER_DEFAULTS.labor && HANGER_DEFAULTS.labor[baseKey];
+  if (!labor || labor[catKey] == null) return null;
+  var n = Number(labor[catKey]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function formatPbLaborInput(hrs) {
+  if (hrs == null || hrs === '') return '';
+  if (hrs === 0) return '0';
+  if (Math.abs(hrs) < 0.1) return hrs.toFixed(3);
+  return String(hrs);
+}
+
+function formatPbLaborTotal(hrs) {
+  if (!(hrs > 0)) return '\u2014';
+  if (Math.abs(hrs) < 0.1) return hrs.toFixed(3);
+  return hrs.toFixed(2);
 }
 
 export function installPriceBook(ctx = {}) {
@@ -44,6 +78,8 @@ export function installPriceBook(ctx = {}) {
   let priceBookCache = null; // loaded once on init, { '90el': { materialCost, laborHrs, sizeRules:{} }, ... }
   
   async function loadPriceBook() {
+    await loadHangerDefaults();
+    await loadTurningVaneDefaults();
     try {
       const all = await idbGetAll('priceBook');
       priceBookCache = {};
@@ -156,6 +192,8 @@ export function installPriceBook(ctx = {}) {
         ]},
         { id: 'rect-acc', hasGauge: false, title: 'Accessories', hasShopAdder: true, items: [
           { key: 'rect-nosing', label: 'Nosing / Edging ($/LF)' },
+          { key: 'rect-double-vane', label: 'Double Turning Vane ($/Ea)' },
+          { key: 'rect-vane-rail', label: 'Vane Rail ($/LF)' },
           { key: 'rect-turning-vanes', label: 'Turning Vanes ($/Ea)' },
           { key: 'rect-access-door', label: 'Access Door ($/Ea)' },
           { key: 'rect-volume-damper', label: 'Volume Damper ($/Ea)' },
@@ -271,6 +309,8 @@ export function installPriceBook(ctx = {}) {
   
   var pbCollapsed = {};
   var pbGauge = { 'round-fit': '26', 'round-duct': '26', 'rect-fit': '26', 'rect-duct': '26', 'oval-fit': '26', 'oval-duct': '26' }; // active gauge per section
+  var pbRectDuctExample = { w: '12', h: '12', liner: '1.5', lengthFt: '10' };
+  var pbSqwingExample = { w: '24', h: '12', liner: '0' };
   var activePBTab = 'rect';
   var pbRoundType = { 'round-fit': 'spiral', 'round-duct': 'spiral' }; // toggle: 'spiral' or 'snaplock'
   var pbFlexColor = { 'round-flex': 'black' }; // toggle: 'black' or 'silver'
@@ -450,7 +490,8 @@ export function installPriceBook(ctx = {}) {
       insulationPreviewOpen: pbInsulationPreviewOpen,
       insulationLaborMode: pbInsulationLaborMode,
       insulationPerimClassIdx: pbInsulationPerimClassIdx,
-      insulationDiaClassIdx: pbInsulationDiaClassIdx
+      insulationDiaClassIdx: pbInsulationDiaClassIdx,
+      sqwingExample: pbSqwingExample
     };
     localStorage.setItem('pbLayout', JSON.stringify(layout));
   }
@@ -496,6 +537,9 @@ export function installPriceBook(ctx = {}) {
       if (layout.insulationLaborMode) pbInsulationLaborMode = layout.insulationLaborMode;
       if (layout.insulationPerimClassIdx != null) pbInsulationPerimClassIdx = layout.insulationPerimClassIdx;
       if (layout.insulationDiaClassIdx != null) pbInsulationDiaClassIdx = layout.insulationDiaClassIdx;
+      if (layout.sqwingExample) {
+        for (var sqk in layout.sqwingExample) pbSqwingExample[sqk] = layout.sqwingExample[sqk];
+      }
     } else {
       panel.style.width = '480px';
       panel.style.height = '520px';
@@ -632,24 +676,54 @@ export function installPriceBook(ctx = {}) {
     // 1. Company-wide defaults (localStorage) — user's saved overrides for all projects
     var cd = _loadCompanyLabor();
     var cdKey = baseKey + '-lc-' + catKey;
-    if (cd[cdKey] && cd[cdKey].laborHrs) return cd[cdKey].laborHrs;
+    if (cd[cdKey] && cd[cdKey].laborHrs != null) return cd[cdKey].laborHrs;
     // Try base key fallback in company defaults
     var cdBase = baseKey.replace(/-(mw)?\d+(x\d+)?$/, '') + '-lc-' + catKey;
-    if (cdBase !== cdKey && cd[cdBase] && cd[cdBase].laborHrs) return cd[cdBase].laborHrs;
+    if (cdBase !== cdKey && cd[cdBase] && cd[cdBase].laborHrs != null) return cd[cdBase].laborHrs;
     var insRoot = _insulationLaborRootKey(baseKey);
     if (insRoot !== baseKey) {
       var cdIns = insRoot + '-lc-' + catKey;
-      if (cd[cdIns] && cd[cdIns].laborHrs) return cd[cdIns].laborHrs;
+      if (cd[cdIns] && cd[cdIns].laborHrs != null) return cd[cdIns].laborHrs;
     }
-    // 2. JSON defaults (labor-defaults.json) — seeded starting values
+    // 2. Hanger seed defaults (hangers-defaults.json)
+    if (isHangerLaborKey(baseKey)) {
+      var hangerSeed = getHangerSeedLaborDefault(baseKey, catKey);
+      if (hangerSeed != null) return hangerSeed;
+    }
+    // 3. JSON defaults (labor-defaults.json) — seeded starting values
     if (!LABOR_DEFAULTS) return 0;
-    if (LABOR_DEFAULTS[baseKey] && LABOR_DEFAULTS[baseKey][catKey]) return LABOR_DEFAULTS[baseKey][catKey];
+    if (LABOR_DEFAULTS[baseKey] && LABOR_DEFAULTS[baseKey][catKey] != null) return LABOR_DEFAULTS[baseKey][catKey];
     var baseOnly = baseKey.replace(/-(mw)?\d+(x\d+)?$/, '');
-    if (baseOnly !== baseKey && LABOR_DEFAULTS[baseOnly] && LABOR_DEFAULTS[baseOnly][catKey]) return LABOR_DEFAULTS[baseOnly][catKey];
-    if (insRoot !== baseKey && LABOR_DEFAULTS[insRoot] && LABOR_DEFAULTS[insRoot][catKey]) {
+    if (baseOnly !== baseKey && LABOR_DEFAULTS[baseOnly] && LABOR_DEFAULTS[baseOnly][catKey] != null) return LABOR_DEFAULTS[baseOnly][catKey];
+    if (insRoot !== baseKey && LABOR_DEFAULTS[insRoot] && LABOR_DEFAULTS[insRoot][catKey] != null) {
       return LABOR_DEFAULTS[insRoot][catKey];
     }
     return 0;
+  }
+
+  function getHangerLaborBreakdown(hangerKey) {
+    var seed = HANGER_DEFAULTS.labor && HANGER_DEFAULTS.labor[hangerKey] ? Object.assign({}, HANGER_DEFAULTS.labor[hangerKey]) : {};
+    var cats = getHangerLaborCategories();
+    for (var i = 0; i < cats.length; i++) {
+      seed[cats[i].key] = _laborHrsForCategory(hangerKey, cats[i].key);
+    }
+    seed.laborUnit = getHangerLaborUnit(hangerKey);
+    return seed;
+  }
+
+  function calcHangerLaborHours(h, strapLengthEachFt) {
+    if (!h || !h.hangerKey) return 0;
+    if (h._overrides && h._overrides.laborHrs != null) return h._overrides.laborHrs;
+    var qty = h.quantity || 1;
+    var unit = h.materialUnit || getHangerPriceBookMaterialUnit(h.hangerKey);
+    var strapEach = strapLengthEachFt != null ? strapLengthEachFt : 0;
+    var materialQty = unit === 'LF' && strapEach > 0 ? strapEach * qty : qty;
+    var bd = h.laborHrs != null
+      ? { rough: h.laborHrs, laborUnit: getHangerLaborUnit(h.hangerKey) }
+      : getHangerLaborBreakdown(h.hangerKey);
+    var ratePerUnit = sumHangerLaborCategoryHours(bd);
+    var mult = getHangerLaborMultiplier(h.hangerKey, bd, unit, materialQty, qty);
+    return ratePerUnit * mult;
   }
   
   function getInsulationLaborCategories() {
@@ -660,10 +734,17 @@ export function installPriceBook(ctx = {}) {
 
   function resolveLaborCategories(baseKey, itemType, applicableCats) {
     if (applicableCats) return applicableCats;
+    if (isHangerLaborKey(baseKey)) return getHangerLaborCategories();
     if (itemType === 'insulation' || isInsulationLaborKey(baseKey)) return getInsulationLaborCategories();
     if (itemType === 'duct' || isDuctRunLaborKey(baseKey)) {
       return LABOR_CATEGORIES.filter(function(c) {
         return DUCT_RUN_LABOR_CATEGORY_KEYS.indexOf(c.key) !== -1;
+      });
+    }
+    if (itemType === 'fitting') {
+      var fitKeys = getFittingSheetMetalLaborCategoryKeys(baseKey);
+      return LABOR_CATEGORIES.filter(function(c) {
+        return fitKeys.indexOf(c.key) !== -1;
       });
     }
     return LABOR_CATEGORIES;
@@ -745,9 +826,12 @@ export function installPriceBook(ctx = {}) {
     var n = allCats.length;
     var isSheetMetal = (itemType === 'duct' || itemType === 'fitting');
     var isSnapLock = subType === 'snaplock';
+    var isHangerItem = isHangerLaborKey(baseKey);
+    var hangerLaborUnit = isHangerItem ? getHangerLaborUnit(baseKey) : null;
     var totalLh = getTotalLaborHrs(baseKey, applicableCats, itemType);
     // Determine which categories are enabled per item
     function isCatEnabled(cat) {
+      if (isHangerItem) return cat.key === 'rough' || cat.key === 'stocking' || cat.key === 'qc';
       if (isInsulation) return INSULATION_LABOR_CATEGORY_KEYS.indexOf(cat.key) !== -1;
       if (!isSheetMetal) return cat.applies.indexOf(itemType) !== -1;
       // Sheet metal: rough always on, stocking always on, trim only for snap lock
@@ -772,6 +856,10 @@ export function installPriceBook(ctx = {}) {
       html += '<div style="width:100%;margin-bottom:8px;padding:6px 8px;background:rgba(116,192,252,0.12);border:1px solid rgba(116,192,252,0.25);border-radius:6px;font-size:11px;color:#a0a0c0">';
       html += '<span style="color:#ffaa00;font-weight:700">' + totalLh.toFixed(4) + ' h/SF total</span>';
       html += ' <span style="color:#666">(R + SK + QC for this ' + (pbInsulationLaborMode === 'dia' ? 'diameter' : 'perimeter') + ' range)</span></div>';
+    } else if (isHangerItem) {
+      html += '<div style="width:100%;margin-bottom:8px;padding:6px 8px;background:rgba(255,170,0,0.08);border:1px solid rgba(255,170,0,0.22);border-radius:6px;font-size:11px;color:#a0a0c0">';
+      html += '<span style="color:#ffaa00;font-weight:700">' + formatPbLaborTotal(totalLh) + formatHangerLaborUnitLabel(hangerLaborUnit) + ' total</span>';
+      html += ' <span style="color:#666">(R + SK + QC' + (hangerLaborUnit === 'LF' ? ' · applied per LF of hanger material in takeoff/compiler' : '') + ')</span></div>';
     }
     html += '<div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">';
   
@@ -838,18 +926,24 @@ export function installPriceBook(ctx = {}) {
       var pbEntry = priceBookCache ? priceBookCache[catKey] : null;
       var hasProjVal = pbEntry && pbEntry.laborHrs != null;
       var cd = _loadCompanyLabor();
-      var hasCo = cd[catKey] && cd[catKey].laborHrs;
-      var hasJson = _laborDefault(baseKey, cat.key) > 0;
+      var hasCo = cd[catKey] && cd[catKey].laborHrs != null;
+      var seedHrs = isHangerLaborKey(baseKey)
+        ? getHangerSeedLaborDefault(baseKey, cat.key)
+        : ((LABOR_DEFAULTS[baseKey] && LABOR_DEFAULTS[baseKey][cat.key] != null) ? LABOR_DEFAULTS[baseKey][cat.key] : null);
+      var hasJson = seedHrs != null && !hasProjVal && !hasCo;
       var catHrs = getLaborHrsFromBreakdown(breakdown, cat.key);
       var srcDot = '', srcTitle = '';
       if (hasProjVal) { srcDot = '#e94560'; srcTitle = 'Project override'; }
       else if (hasCo) { srcDot = '#00ff88'; srcTitle = 'Company default'; }
-      else if (hasJson && catHrs > 0) { srcDot = '#555'; srcTitle = 'JSON seed default'; }
+      else if (hasJson) { srcDot = '#555'; srcTitle = 'JSON seed default'; }
       html += '<div style="display:flex;align-items:center;gap:4px;opacity:' + (enabled ? '1' : '0.3') + '">';
       html += '<span style="color:' + cat.color + ';font-size:11px;font-weight:700;width:24px">' + cat.short + '</span>';
-      html += '<input type="text" value="' + (catHrs || '') + '" placeholder="0" ';
+      html += '<input type="text" value="' + formatPbLaborInput(catHrs) + '" placeholder="0" ';
       html += (enabled ? '' : 'disabled ') + 'style="width:44px;background:#1a1a2e;border:1px solid ' + (enabled ? '#0f3460' : '#0a1a30') + ';color:' + (enabled ? cat.color : '#333') + ';padding:3px 4px;border-radius:3px;font-size:12px;text-align:right" ';
       html += 'onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" onchange="updateRadarHrs(\'' + catKey + '\',this.value)">';
+      if (enabled && isHangerItem) {
+        html += '<span style="color:#666;font-size:9px;white-space:nowrap">' + formatHangerLaborUnitLabel(hangerLaborUnit) + '</span>';
+      }
       if (srcDot) html += '<span style="color:' + srcDot + ';font-size:8px" title="' + srcTitle + '">●</span>';
       else html += '<span style="width:8px"></span>';
       html += '</div>';
@@ -999,7 +1093,7 @@ export function installPriceBook(ctx = {}) {
   
   window.updateRadarHrs = async function(catKey, value) {
     var existing = (priceBookCache && priceBookCache[catKey]) || { key: catKey };
-    existing.laborHrs = value === '' ? null : parseFloat(value) || null;
+    existing.laborHrs = parsePbNumeric(value);
     await savePriceBookEntry(catKey, existing);
     renderPriceBook();
   };
@@ -1093,12 +1187,12 @@ export function installPriceBook(ctx = {}) {
     if (lhBaseKey) {
       var cd = _loadCompanyLabor();
       var laborSaved = 0;
-      var cats = isInsulationLaborKey(lhBaseKey) ? getInsulationLaborCategories() : LABOR_CATEGORIES;
+      var cats = isInsulationLaborKey(lhBaseKey) ? getInsulationLaborCategories() : (isHangerLaborKey(lhBaseKey) ? getHangerLaborCategories() : LABOR_CATEGORIES);
       for (var i = 0; i < cats.length; i++) {
         var catKey = lhBaseKey + '-lc-' + cats[i].key;
         var entry = priceBookCache ? priceBookCache[catKey] : null;
-        var hrs = (entry && entry.laborHrs) ? entry.laborHrs : _laborDefault(lhBaseKey, cats[i].key);
-        if (hrs > 0) { cd[catKey] = { laborHrs: hrs }; laborSaved++; }
+        var hrs = (entry && entry.laborHrs != null) ? entry.laborHrs : _laborDefault(lhBaseKey, cats[i].key);
+        if (hrs != null && hrs > 0) { cd[catKey] = { laborHrs: hrs }; laborSaved++; }
       }
       saveCompanyLaborDefaults(cd);
       _companyLaborCache = cd;
@@ -1130,7 +1224,9 @@ export function installPriceBook(ctx = {}) {
     var prefixes = [];
     if (lhBaseKey) prefixes.push(lhBaseKey);
     if (mcKey && prefixes.indexOf(mcKey) === -1) prefixes.push(mcKey);
-    var cats = lhBaseKey && isInsulationLaborKey(lhBaseKey) ? getInsulationLaborCategories() : LABOR_CATEGORIES;
+    var cats = lhBaseKey && isInsulationLaborKey(lhBaseKey)
+      ? getInsulationLaborCategories()
+      : (lhBaseKey && isHangerLaborKey(lhBaseKey) ? getHangerLaborCategories() : LABOR_CATEGORIES);
     for (var pi = 0; pi < prefixes.length; pi++) {
       var prefix = prefixes[pi];
       for (var i = 0; i < cats.length; i++) {
@@ -1358,9 +1454,15 @@ export function installPriceBook(ctx = {}) {
       var mwLhEntry = priceBookCache ? priceBookCache[lhCatKey(lhKey)] : null;
       lh = mwLhEntry ? mwLhEntry.laborHrs : null;
     }
+    var isSqwingAssembly = activeKey === 'rect-sqwing';
+    var isSqwingExpanded = isSqwingAssembly && !!pbExpandedAssemblies['rect-sqwing'];
     var ref = RECT_FITTING_REF[activeKey];
     var html = '<tr style="border-bottom:1px solid rgba(15,52,96,0.3)">';
-    html += '<td' + clickAttr + '>' + arrow + item.label;
+    html += '<td' + clickAttr + '>';
+    if (isSqwingAssembly) {
+      html += '<button onclick="event.stopPropagation();togglePBAssembly(\'rect-sqwing\')" title="Show/hide turning vane assembly" style="background:transparent;border:none;color:#a0a0c0;cursor:pointer;font-size:10px;padding:0 4px 0 0">' + (isSqwingExpanded ? '\u25BC' : '\u25B6') + '</button>';
+    }
+    html += arrow + item.label;
     // Show surface area for rect fittings (read-only, derived from min-width class)
     if (isRectFit && ref && mwSampleSA > 0) {
       html += ' <span style="color:#666;font-size:9px">(SA: ' + mwSampleSA.toFixed(1) + ' SF)</span>';
@@ -1379,9 +1481,25 @@ export function installPriceBook(ctx = {}) {
     // Per-item shop adder
     if (hasShopAdder) {
       var shopKey = (isRectFit ? lhKey : activeKey) + '-shop';
-      var shopSaved = priceBookCache ? priceBookCache[shopKey] : null;
-      var shopAdder = shopSaved ? shopSaved.materialCost : null;
-      html += '<td style="padding:4px 2px"><input type="text" value="' + (shopAdder != null ? shopAdder : '') + '" placeholder="\u2014" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:#ffaa00;padding:3px 4px;border-radius:3px;font-size:11px;text-align:right" onchange="updatePBEntry(\'' + shopKey + '\',\'materialCost\',this.value)"></td>';
+      var shopAdder = null;
+      var shopIsDefault = false;
+      var shopTitle = '';
+      if (isSqwingAssembly && isRectFit) {
+        var sqShop = resolveSqwingVaneShopPb(mwMax);
+        shopKey = sqShop.shopKey;
+        shopAdder = sqShop.shopAdder;
+        shopIsDefault = sqShop.shopIsDefault;
+        shopTitle = 'Vane shop fabrication $/EA by min-width class';
+      } else {
+        var shopSaved = priceBookCache ? priceBookCache[shopKey] : null;
+        shopAdder = shopSaved ? shopSaved.materialCost : null;
+      }
+      var shopColor = shopIsDefault ? '#cc8800' : '#ffaa00';
+      var shopStyle = shopIsDefault ? 'font-style:italic' : '';
+      html += '<td style="padding:4px 2px"><input type="text" value="' + (shopAdder != null ? (typeof shopAdder === 'number' ? shopAdder.toFixed(2) : shopAdder) : '') + '" placeholder="\u2014" '
+        + 'style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:' + shopColor + ';padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;' + shopStyle + '" '
+        + 'title="' + (shopTitle || (shopIsDefault ? 'Default from pricing log' : '')) + '" '
+        + 'onchange="updatePBEntry(\'' + shopKey + '\',\'materialCost\',this.value)"></td>';
     }
     // Labor: total hours across all categories + radar chart trigger
     var lhItemType = isRectFit ? 'fitting' : (sectionId === 'rect-acc' ? 'accessory' : (sectionId && sectionId.indexOf('-duct') !== -1 ? 'duct' : 'fitting'));
@@ -1394,6 +1512,9 @@ export function installPriceBook(ctx = {}) {
     var totalLh = getTotalLaborHrs(lhBaseKey);
     html += pbLaborCell(lhBaseKey, lhItemType, lhSubType, totalLh, mcKey, autoCalcMc, gauge, activeKey, false);
     html += '</tr>';
+    if (isSqwingAssembly && isSqwingExpanded) {
+      html += renderSqwingExamplePanel(gauge || '26');
+    }
     // Radar chart row (if this item is active)
     // Skip when rect fit is expanded — the matching per-class sub-row will render it instead
     if (radarChartTarget === lhBaseKey && !(isRectFit && isExpanded)) {
@@ -1433,7 +1554,14 @@ export function installPriceBook(ctx = {}) {
         var subShopAdder = (subShopSaved && subShopSaved.materialCost != null) ? subShopSaved.materialCost : null;
         // Fitting-specific shop adder defaults
         var subShopIsDefault = false;
-        if (subShopAdder == null) {
+        var subShopTitle = '';
+        if (activeKey === 'rect-sqwing') {
+          var subVaneShop = resolveSqwingVaneShopPb(mwMaxSub);
+          subShopKey = subVaneShop.shopKey;
+          subShopAdder = subVaneShop.shopAdder;
+          subShopIsDefault = subVaneShop.shopIsDefault;
+          subShopTitle = 'Vane shop fabrication $/EA';
+        } else if (subShopAdder == null) {
           var _fsd = null;
           if ((activeKey === 'rect-reducer' || activeKey === 'rect-eccReducer') && RECT_REDUCER_SHOP_DEFAULTS[mwMaxSub] != null) _fsd = RECT_REDUCER_SHOP_DEFAULTS[mwMaxSub];
           else if (activeKey === 'rect-endcap' && RECT_ENDCAP_SHOP_DEFAULTS[mwMaxSub] != null) _fsd = RECT_ENDCAP_SHOP_DEFAULTS[mwMaxSub];
@@ -1460,7 +1588,7 @@ export function installPriceBook(ctx = {}) {
         html += '</td>';
         var subShopColor = subShopIsDefault ? '#cc8800' : '#ffaa00';
         var subShopStyle = subShopIsDefault ? 'font-style:italic' : '';
-        html += '<td style="padding:3px 2px"><input type="text" value="' + (subShopAdder != null ? subShopAdder.toFixed(2) : '') + '" placeholder="—" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:' + subShopColor + ';padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;' + subShopStyle + '" onchange="updatePBEntry(\'' + subShopKey + '\',\'materialCost\',this.value)" title="' + (subShopIsDefault ? 'Default from pricing log' : '') + '"></td>';
+        html += '<td style="padding:3px 2px"><input type="text" value="' + (subShopAdder != null ? subShopAdder.toFixed(2) : '') + '" placeholder="—" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:' + subShopColor + ';padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;' + subShopStyle + '" onchange="updatePBEntry(\'' + subShopKey + '\',\'materialCost\',this.value)" title="' + (subShopTitle || (subShopIsDefault ? 'Default from pricing log' : '')) + '"></td>';
         html += pbLaborCell(subLhKey, 'fitting', '', subTotalLh, subMcKey, subAutoMc, gauge || '26', activeKey, true);
         html += '</tr>';
         if (radarChartTarget === subLhKey) {
@@ -1564,7 +1692,13 @@ export function installPriceBook(ctx = {}) {
     if (item.altKey && pbFlexColor[sectionId] === 'silver') activeKey = item.altKey;
     var entry = priceBookCache ? priceBookCache[activeKey] : null;
     var mc = entry ? entry.materialCost : null;
+    var mcIsSeedDefault = false;
     if (mc == null) mc = getCompanyMaterialCost(activeKey);
+    if (mc == null && isTurningVaneAccessoryKey(activeKey)) {
+      var vaneMat = resolveTurningVaneAccessoryMaterial(activeKey, priceBookCache);
+      mc = vaneMat.value;
+      mcIsSeedDefault = vaneMat.isDefault;
+    }
     // Fallback to SNAPLOCK_DEFAULTS for flex items
     if (mc == null && typeof SNAPLOCK_DEFAULTS !== 'undefined' && SNAPLOCK_DEFAULTS[activeKey] && SNAPLOCK_DEFAULTS[activeKey]['26'] != null) {
       mc = SNAPLOCK_DEFAULTS[activeKey]['26'];
@@ -1588,6 +1722,10 @@ export function installPriceBook(ctx = {}) {
       // Display as $/Roll (×25), save as $/ft (÷25)
       var rollPrice = mc != null ? (mc * 25).toFixed(2) : '';
       html += '<td style="padding:4px 2px"><input type="text" value="' + rollPrice + '" placeholder="\u2014" style="width:60px;background:#1a1a2e;border:1px solid #0f3460;color:#00ff88;padding:3px 5px;border-radius:3px;font-size:11px;text-align:right" onchange="updatePBEntry(\'' + activeKey + '\',\'materialCost\',parseFloat(this.value)/25)"></td>';
+    } else if (mcIsSeedDefault && mc != null) {
+      html += '<td style="padding:4px 2px"><input type="text" value="' + mc.toFixed(2) + '" placeholder="\u2014" '
+        + 'style="width:60px;background:#1a1a2e;border:1px solid #0f3460;color:#009966;padding:3px 5px;border-radius:3px;font-size:11px;text-align:right;font-style:italic" '
+        + 'onchange="updatePBEntry(\'' + activeKey + '\',\'materialCost\',this.value)" title="Default from turning-vane pricing — edit to override"></td>';
     } else {
       html += '<td style="padding:4px 2px">' + pbInput(activeKey, 'materialCost', mc) + '</td>';
     }
@@ -1615,6 +1753,8 @@ export function installPriceBook(ctx = {}) {
     var matLabel;
     if (sectionId && sectionId.indexOf('-acc') !== -1) {
       matLabel = 'Rate';
+    } else if (sectionId && sectionId.indexOf('hanger-') === 0) {
+      return '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Item</th><th style="padding:4px;text-align:center;width:70px">Material</th><th style="padding:4px;text-align:center;width:84px" title="Labor rate per LF or EA — see row unit">Labor rate</th></tr>';
     } else if (sectionId && (sectionId.indexOf('-fit') !== -1)) {
       matLabel = '$/Ea';
     } else if (sectionId && sectionId === 'round-flex') {
@@ -1685,7 +1825,197 @@ export function installPriceBook(ctx = {}) {
     }
     return { dropFt, wireEach, total, parts };
   }
-  
+
+  function sqwingVaneShopSeedTable() {
+    var seeds = TURNING_VANE_DEFAULTS.vaneShopDefaults;
+    if (seeds && Object.keys(seeds).length) return seeds;
+    return SQWING_VANE_SHOP_DEFAULTS;
+  }
+
+  /** Vane shop fabrication $/EA for Price Book (rect-sqwing-mw{N}-vane-shop). */
+  function resolveSqwingVaneShopPb(mwMax) {
+    var shopKey = 'rect-sqwing-mw' + mwMax + '-vane-shop';
+    var saved = priceBookCache ? priceBookCache[shopKey] : null;
+    if (saved && saved.materialCost != null) {
+      return { shopKey: shopKey, shopAdder: saved.materialCost, shopIsDefault: false };
+    }
+    var seeds = sqwingVaneShopSeedTable();
+    if (seeds[mwMax] != null) {
+      return { shopKey: shopKey, shopAdder: seeds[mwMax], shopIsDefault: true };
+    }
+    return { shopKey: shopKey, shopAdder: null, shopIsDefault: false };
+  }
+
+  function resolveSqwingShellShopAdder(mainW, mainH) {
+    var mwMax = findMinWidthClass(mainW, mainH);
+    var shopKey = 'rect-sqwing-mw' + mwMax + '-shop';
+    var saved = priceBookCache ? priceBookCache[shopKey] : null;
+    if (saved && saved.materialCost != null) return parseFloat(saved.materialCost) || 0;
+    var perim = 2 * (mainW + mainH);
+    var pcMax = 168;
+    for (var pi = 0; pi < RECT_PERIM_CLASSES.length; pi++) {
+      if (perim <= RECT_PERIM_CLASSES[pi].maxPerim) {
+        pcMax = RECT_PERIM_CLASSES[pi].maxPerim;
+        break;
+      }
+    }
+    return RECT_DUCT_SHOP_DEFAULTS[pcMax] != null ? RECT_DUCT_SHOP_DEFAULTS[pcMax] : 0;
+  }
+
+  function calcSqwingExampleBreakdown(gauge) {
+    var w = parseFloat(pbSqwingExample.w) || 0;
+    var h = parseFloat(pbSqwingExample.h) || 0;
+    var linerIn = parseFloat(pbSqwingExample.liner) || 0;
+    var lined = linerIn > 0;
+    if (w <= 0 || h <= 0) return null;
+
+    var sizeA = Math.round(w) + 'x' + Math.round(h);
+    var dimSet = resolveRectFittingDimensionSetFromSizes(sizeA, '', linerIn, lined);
+    var mainI = dimSet && dimSet.mainInternal;
+    var mainW = mainI && mainI.W > 0 ? mainI.W : w;
+    var mainH = mainI && mainI.H > 0 ? mainI.H : h;
+    var mwMax = findMinWidthClass(mainW, mainH);
+    var g = gauge || '26';
+    var mcKey = 'rect-sqwing-mw' + mwMax + '-g' + g;
+    var lhKey = 'rect-sqwing-mw' + mwMax;
+    var mwEntry = priceBookCache ? priceBookCache[mcKey] : null;
+    var shellMc = (mwEntry && mwEntry.materialCost != null) ? mwEntry.materialCost : getCompanyMaterialCost(mcKey);
+    var shellIsOverride = shellMc != null;
+    var linerCost = 0;
+    var sa = calcRectFittingSA('rect-sqwing', mainW, mainH) || 0;
+
+    if (shellIsOverride) {
+      if (lined) {
+        linerCost = sa * getLinerPricePerSFByThickness(linerIn);
+        shellMc += linerCost;
+      }
+    } else {
+      shellMc = calcRectFittingRawCost('rect-sqwing', mainW, mainH, g);
+      if (shellMc == null) shellMc = 0;
+      if (lined) {
+        linerCost = sa * getLinerPricePerSFByThickness(linerIn);
+        shellMc += linerCost;
+      }
+    }
+
+    var shellShop = shellIsOverride ? 0 : resolveSqwingShellShopAdder(mainW, mainH);
+    var shellTotal = shellMc + shellShop;
+    var fitting = { type: 'sqwing', sizeA: sizeA };
+    var vanePreview = calculateSqwingVaneAssemblyCost(fitting, dimSet, TURNING_VANE_DEFAULTS, {
+      priceBookCache: priceBookCache,
+      mwMax: mwMax,
+    });
+    var laborHrs = getTotalLaborHrs(lhKey, null, 'fitting');
+    var shopPc = findRectDuctPerimeterClass(2 * (mainW + mainH));
+
+    return {
+      w: w,
+      h: h,
+      mainW: mainW,
+      mainH: mainH,
+      mwMax: mwMax,
+      sa: sa,
+      planWidthIn: vanePreview.planWidthIn,
+      vaneCount: vanePreview.vaneCount,
+      shellMc: shellMc,
+      shellShop: shellShop,
+      shellTotal: shellTotal,
+      shellIsOverride: shellIsOverride,
+      linerIn: linerIn,
+      linerCost: linerCost,
+      vaneParts: vanePreview.parts || [],
+      vaneMaterial: vanePreview.materialCost || 0,
+      materialTotal: shellTotal + (vanePreview.materialCost || 0),
+      laborHrs: laborHrs,
+      lhKey: lhKey,
+      shopPcLabel: shopPc ? shopPc.label : '',
+    };
+  }
+
+  function renderSqwingExamplePanel(gauge) {
+    var ex = calcSqwingExampleBreakdown(gauge);
+    var colSpan = 4;
+    var html = '<tr style="background:rgba(15,52,96,0.18);border-bottom:1px solid rgba(15,52,96,0.35)">';
+    html += '<td colspan="' + colSpan + '" style="padding:8px 8px">';
+    html += '<div style="background:linear-gradient(135deg,rgba(233,69,96,0.1),rgba(15,52,96,0.35));border:1px solid rgba(233,69,96,0.25);border-radius:10px;padding:10px 12px">';
+    html += '<div style="color:#e94560;font-size:11px;font-weight:700;margin-bottom:8px">Sq Wing EL Calculator</div>';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;font-size:10px;color:#a0a0c0;margin-bottom:8px">';
+    html += '<label>ID W<br><input type="number" step="1" min="1" value="' + escapeHtml(pbSqwingExample.w) + '" onchange="updatePBSqwingExample(\'w\',this.value)" style="width:52px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px;border-radius:4px;font-size:11px"></label>';
+    html += '<label>ID H<br><input type="number" step="1" min="1" value="' + escapeHtml(pbSqwingExample.h) + '" onchange="updatePBSqwingExample(\'h\',this.value)" style="width:52px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px;border-radius:4px;font-size:11px"></label>';
+    html += '<label>Liner<br><select onchange="updatePBSqwingExample(\'liner\',this.value)" style="background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px;border-radius:4px;font-size:11px">';
+    html += '<option value="0"' + (parseFloat(pbSqwingExample.liner) === 0 ? ' selected' : '') + '>None</option>';
+    html += '<option value="1"' + (parseFloat(pbSqwingExample.liner) === 1 ? ' selected' : '') + '>1"</option>';
+    html += '<option value="1.5"' + (parseFloat(pbSqwingExample.liner) === 1.5 ? ' selected' : '') + '>1.5"</option>';
+    html += '</select></label>';
+    html += '<span style="color:#666;font-size:9px;padding-bottom:4px">Gauge ' + escapeHtml(gauge || '26') + ' from section header</span>';
+    html += '</div>';
+
+    if (!ex) {
+      html += '<div style="color:#666;font-size:10px">Enter internal W×H to preview shell, vanes, and total fitting cost.</div>';
+      html += '</div></td></tr>';
+      return html;
+    }
+
+    html += '<div style="color:#666;font-size:9px;margin-bottom:6px">';
+    html += 'Outer ' + ex.mainW + '×' + ex.mainH + ' · SA ' + ex.sa.toFixed(1) + ' SF · Min-width class ' + ex.mwMax + '"';
+    html += ' · Throat ' + ex.planWidthIn + '" · ' + ex.vaneCount + ' double vanes';
+    html += '</div>';
+
+    html += '<div style="color:#e0e0e0;font-size:10px;font-weight:600;margin-bottom:4px">Shell elbow</div>';
+    html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin-bottom:2px">';
+    html += '<span style="color:#a0a0c0">Sheet metal' + (ex.shellIsOverride ? ' (price book override)' : ' (auto-calc)') + '</span>';
+    html += '<span style="color:#009966">$' + (ex.shellMc - ex.linerCost).toFixed(2) + '</span>';
+    html += '</div>';
+    if (ex.linerCost > 0) {
+      html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin-bottom:2px">';
+      html += '<span style="color:#a0a0c0">Liner (' + ex.linerIn + '")</span>';
+      html += '<span style="color:#ff8787">$' + ex.linerCost.toFixed(2) + '</span>';
+      html += '</div>';
+    }
+    if (ex.shellShop > 0) {
+      html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin-bottom:2px">';
+      html += '<span style="color:#a0a0c0">Shell shop' + (ex.shopPcLabel ? ' (' + ex.shopPcLabel + ')' : '') + '</span>';
+      html += '<span style="color:#ffaa00">$' + ex.shellShop.toFixed(2) + '</span>';
+      html += '</div>';
+    }
+    html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(15,52,96,0.45)">';
+    html += '<span style="color:#e0e0e0">Shell subtotal</span>';
+    html += '<span style="color:#00ff88;font-weight:600">$' + ex.shellTotal.toFixed(2) + '</span>';
+    html += '</div>';
+
+    html += '<div style="color:#e0e0e0;font-size:10px;font-weight:600;margin-bottom:4px">Turning vane assembly</div>';
+    for (var vi = 0; vi < ex.vaneParts.length; vi++) {
+      var vp = ex.vaneParts[vi];
+      html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px">';
+      html += '<span style="color:#a0a0c0">' + escapeHtml(vp.label) + '</span>';
+      html += '<span style="color:#00ff88">' + vp.qty.toFixed(vp.unit === 'LF' ? 2 : 0) + ' ' + vp.unit + ' × $' + vp.rate.toFixed(2) + ' = $' + vp.amount.toFixed(2) + '</span>';
+      html += '</div>';
+    }
+    html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin:8px 0;padding-bottom:6px;border-bottom:1px solid rgba(15,52,96,0.45)">';
+    html += '<span style="color:#e0e0e0">Vane subtotal</span>';
+    html += '<span style="color:#00ff88;font-weight:600">$' + ex.vaneMaterial.toFixed(2) + '</span>';
+    html += '</div>';
+
+    html += '<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px">';
+    html += '<div style="font-size:10px;color:#a0a0c0;line-height:1.55">';
+    html += '<span style="color:#009966">$' + ex.shellTotal.toFixed(2) + '</span> shell + ';
+    html += '<span style="color:#00ff88">$' + ex.vaneMaterial.toFixed(2) + '</span> vanes = ';
+    html += '<span style="color:#00ff88;font-weight:700">$' + ex.materialTotal.toFixed(2) + '</span> material';
+    if (ex.laborHrs > 0) {
+      html += ' · <span style="color:#ffaa00;font-weight:700">' + ex.laborHrs.toFixed(2) + ' h</span> fitting labor';
+      html += ' <span style="color:#666">(' + ex.lhKey + ')</span>';
+    }
+    html += '</div>';
+    html += '<div style="text-align:right">';
+    html += '<div style="color:#00ff88;font-size:16px;font-weight:800">$' + ex.materialTotal.toFixed(2) + '</div>';
+    html += '<div style="color:#666;font-size:9px">material per elbow</div>';
+    html += '</div></div>';
+
+    html += '<div style="color:#666;font-size:9px;margin-top:8px">Matches compile rollup. Vane shop $/EA is in the Shop column; component $/EA and $/LF are under Accessories.</div>';
+    html += '</div></td></tr>';
+    return html;
+  }
+
   function renderSpiralWireAssemblyBreakdown() {
     var preview = getSpiralWireAssemblyPreview();
     var html = '<tr style="background:rgba(15,52,96,0.18);border-bottom:1px solid rgba(15,52,96,0.35)">';
@@ -1718,7 +2048,8 @@ export function installPriceBook(ctx = {}) {
       var def = HANGER_DEFAULTS.pricing && HANGER_DEFAULTS.pricing[key];
       var unit = def && def.materialUnit ? def.materialUnit : 'EA';
       var mc = entry && entry.materialCost != null ? entry.materialCost : (def ? (unit === 'LF' ? def.materialCostPerLf : def.materialCost) : null);
-      var totalLh = getTotalLaborHrs(key);
+      var laborUnit = getHangerLaborUnit(key);
+      var totalLh = getTotalLaborHrs(key, null, 'accessory');
       var isSpiralWireAssembly = key === 'hanger-spiral-wire';
       var assemblyPreview = isSpiralWireAssembly ? getSpiralWireAssemblyPreview() : null;
       var isAssemblyExpanded = isSpiralWireAssembly && !!pbExpandedAssemblies[key];
@@ -1727,14 +2058,14 @@ export function installPriceBook(ctx = {}) {
       if (isSpiralWireAssembly) {
         html += '<button onclick="event.stopPropagation();togglePBAssembly(\'' + key + '\')" title="Show/hide assembly pricing" style="background:transparent;border:none;color:#a0a0c0;cursor:pointer;font-size:10px;padding:0 4px 0 0">' + (isAssemblyExpanded ? '\u25BC' : '\u25B6') + '</button>';
       }
-      html += item.label + ' <span style="color:#666;font-size:9px">$/'+ unit + '</span></td>';
+      html += item.label + ' <span style="color:#666;font-size:9px">' + formatHangerMaterialUnitLabel(unit) + '</span></td>';
       if (isSpiralWireAssembly) {
         html += '<td style="padding:4px 2px;text-align:center"><span style="color:#00ff88;font-size:11px" title="Derived from wire and attachment components">$' + assemblyPreview.total.toFixed(2) + '/EA</span></td>';
       } else {
         html += '<td style="padding:4px 2px">' + pbInput(key, 'materialCost', mc) + '</td>';
       }
       html += '<td style="padding:4px 2px;text-align:center;cursor:pointer" onclick="toggleRadarChart(\'' + key + '\',\'accessory\',\'\')" title="Click to edit labor breakdown">';
-      html += '<span style="color:#ffaa00;font-size:11px">' + (totalLh > 0 ? totalLh.toFixed(2) + 'h' : '\u2014') + '</span>';
+      html += '<span style="color:#ffaa00;font-size:11px">' + formatPbLaborTotal(totalLh) + (totalLh > 0 ? formatHangerLaborUnitLabel(laborUnit) : '') + '</span>';
       html += ' <span style="color:#555;font-size:9px">\u25BC</span></td>';
       html += '</tr>';
       if (isSpiralWireAssembly && isAssemblyExpanded) {
@@ -1788,76 +2119,148 @@ export function installPriceBook(ctx = {}) {
   
   // Perimeter classes aligned to vendor weight table data points
   // RECT_PERIM_CLASSES — imported from price-defaults.js
-  
+
+  function calcRectDuctExampleBreakdown(gauge) {
+    var w = parseFloat(pbRectDuctExample.w) || 0;
+    var h = parseFloat(pbRectDuctExample.h) || 0;
+    var linerIn = parseFloat(pbRectDuctExample.liner) || 0;
+    var lengthFt = parseFloat(pbRectDuctExample.lengthFt) || 0;
+    if (!w || !h || !lengthFt) return null;
+
+    var outerW = linerIn > 0 ? w + 2 * linerIn : w;
+    var outerH = linerIn > 0 ? h + 2 * linerIn : h;
+    var outerPerim = 2 * (outerW + outerH);
+    var innerPerimFt = (2 * (w + h)) / 12;
+    var shellCalc = calcRectDuctRawPerLF(outerPerim, gauge || '26');
+    var shellPerLf = shellCalc.rawMaterialPerLF || 0;
+
+    var linerPerLf = 0;
+    var linerLabel = 'None';
+    if (linerIn > 0 && pbLinerActive) {
+      var linerOpt = LINER_OPTIONS.find(function(o) { return o.thickness === linerIn; })
+        || (pbActiveLiner ? LINER_OPTIONS.find(function(o) { return o.key === pbActiveLiner; }) : null);
+      if (linerOpt) {
+        linerLabel = linerOpt.label;
+        var linerSf = getLinerMaterialCostPerSF(linerOpt.key, priceBookCache);
+        linerPerLf = innerPerimFt * linerSf;
+      }
+    }
+
+    var shopPerLf = getRectDuctShopAdderPerLF(outerPerim, priceBookCache);
+    var materialPerLf = shellPerLf + linerPerLf + shopPerLf;
+    var laborKey = getRectDuctPerimeterLaborKey(2 * (w + h));
+    var laborBdArr = getLaborBreakdown(laborKey, null, 'duct');
+    var laborBd = {};
+    for (var li = 0; li < laborBdArr.length; li++) {
+      laborBd[laborBdArr[li].cat.key] = laborBdArr[li].hrs;
+    }
+    var laborPerLf = DUCT_RUN_LABOR_CATEGORY_KEYS.reduce(function(sum, k) {
+      return sum + (laborBd[k] || 0);
+    }, 0);
+    var laborPc = findRectDuctPerimeterClass(2 * (w + h));
+    var shopPc = findRectDuctPerimeterClass(outerPerim);
+
+    return {
+      w: w, h: h, linerIn: linerIn, lengthFt: lengthFt,
+      outerW: outerW, outerH: outerH, outerPerim: outerPerim,
+      shellPerLf: shellPerLf, linerPerLf: linerPerLf, shopPerLf: shopPerLf,
+      materialPerLf: materialPerLf,
+      shellTotal: shellPerLf * lengthFt, linerTotal: linerPerLf * lengthFt,
+      shopTotal: shopPerLf * lengthFt, materialTotal: materialPerLf * lengthFt,
+      weightPerLf: shellCalc.weightPerLF || 0,
+      laborKey: laborKey, laborBd: laborBd, laborPerLf: laborPerLf,
+      laborTotal: laborPerLf * lengthFt,
+      laborPcLabel: laborPc.label, shopPcLabel: shopPc.label,
+      linerLabel: linerLabel, innerPerimFt: innerPerimFt,
+    };
+  }
+
+  function renderRectDuctExamplePanel(gauge) {
+    var ex = calcRectDuctExampleBreakdown(gauge);
+    var html = '<tr><td colspan="3" style="padding:8px 4px">';
+    html += '<div style="background:linear-gradient(135deg,rgba(0,255,136,0.08),rgba(15,52,96,0.35));border:1px solid rgba(0,255,136,0.22);border-radius:10px;padding:10px 12px">';
+    html += '<div style="color:#00ff88;font-size:11px;font-weight:700;margin-bottom:8px">Example Run Calculator</div>';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;font-size:10px;color:#a0a0c0;margin-bottom:8px">';
+    html += '<label>ID W<br><input type="number" step="1" min="1" value="' + escapeHtml(pbRectDuctExample.w) + '" onchange="updatePBRectDuctExample(\'w\',this.value)" style="width:52px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px;border-radius:4px;font-size:11px"></label>';
+    html += '<label>ID H<br><input type="number" step="1" min="1" value="' + escapeHtml(pbRectDuctExample.h) + '" onchange="updatePBRectDuctExample(\'h\',this.value)" style="width:52px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px;border-radius:4px;font-size:11px"></label>';
+    html += '<label>Liner<br><select onchange="updatePBRectDuctExample(\'liner\',this.value)" style="background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px;border-radius:4px;font-size:11px">';
+    html += '<option value="0"' + (parseFloat(pbRectDuctExample.liner) === 0 ? ' selected' : '') + '>None</option>';
+    html += '<option value="1"' + (parseFloat(pbRectDuctExample.liner) === 1 ? ' selected' : '') + '>1"</option>';
+    html += '<option value="1.5"' + (parseFloat(pbRectDuctExample.liner) === 1.5 ? ' selected' : '') + '>1.5"</option>';
+    html += '</select></label>';
+    html += '<label>Length LF<br><input type="number" step="0.01" min="0.1" value="' + escapeHtml(pbRectDuctExample.lengthFt) + '" onchange="updatePBRectDuctExample(\'lengthFt\',this.value)" style="width:64px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px;border-radius:4px;font-size:11px"></label>';
+    html += '</div>';
+    if (!ex) {
+      html += '<div style="color:#666;font-size:10px">Enter internal W×H and length to preview pricing.</div></div></td></tr>';
+      return html;
+    }
+    html += '<div style="color:#666;font-size:9px;margin-bottom:6px">Shell ' + ex.outerW + '×' + ex.outerH + ' (' + ex.outerPerim + '" perim) · Labor class ' + ex.laborPcLabel + ' · Shop class ' + ex.shopPcLabel + '</div>';
+    html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;font-size:10px;margin-bottom:8px">';
+    html += '<div style="background:rgba(0,0,0,0.22);border-radius:5px;padding:6px"><div style="color:#888;font-size:8px;text-transform:uppercase">Raw metal</div><div style="color:#009966;font-weight:700">$' + ex.shellPerLf.toFixed(2) + '/LF</div><div style="color:#666;font-size:9px">' + ex.weightPerLf.toFixed(2) + ' lb/LF</div></div>';
+    html += '<div style="background:rgba(255,107,107,0.1);border-radius:5px;padding:6px;border:1px solid rgba(255,107,107,0.18)"><div style="color:#ff8787;font-size:8px;text-transform:uppercase">Liner</div><div style="color:#ff8787;font-weight:700">$' + ex.linerPerLf.toFixed(2) + '/LF</div><div style="color:#666;font-size:9px">' + ex.linerLabel + ' · ' + ex.innerPerimFt.toFixed(2) + ' LF int/SF</div></div>';
+    html += '<div style="background:rgba(255,170,0,0.1);border-radius:5px;padding:6px;border:1px solid rgba(255,170,0,0.18)"><div style="color:#cc8800;font-size:8px;text-transform:uppercase">Shop adder</div><div style="color:#ffaa00;font-weight:700">$' + ex.shopPerLf.toFixed(2) + '/LF</div></div>';
+    html += '<div style="background:rgba(0,255,136,0.08);border-radius:5px;padding:6px;border:1px solid rgba(0,255,136,0.15)"><div style="color:#00ff88;font-size:8px;text-transform:uppercase">Material total</div><div style="color:#00ff88;font-weight:700">$' + ex.materialPerLf.toFixed(2) + '/LF</div></div>';
+    html += '<div style="background:rgba(255,170,0,0.08);border-radius:5px;padding:6px"><div style="color:#888;font-size:8px;text-transform:uppercase">Labor</div><div style="color:#ffaa00;font-weight:700">' + ex.laborPerLf.toFixed(3) + ' h/LF</div><div style="color:#666;font-size:9px">' + ex.laborKey + '</div></div>';
+    html += '</div>';
+    html += '<div style="border-top:1px solid rgba(15,52,96,0.45);padding-top:8px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px">';
+    html += '<div style="font-size:10px;color:#a0a0c0;line-height:1.55"><span style="color:#009966">$' + ex.shellTotal.toFixed(2) + '</span> raw + <span style="color:#ff8787">$' + ex.linerTotal.toFixed(2) + '</span> liner + <span style="color:#ffaa00">$' + ex.shopTotal.toFixed(2) + '</span> shop = <span style="color:#00ff88;font-weight:700">$' + ex.materialTotal.toFixed(2) + '</span> material · <span style="color:#ffaa00;font-weight:700">' + ex.laborTotal.toFixed(2) + ' h</span> labor <span style="color:#666">@ ' + ex.lengthFt + ' LF</span></div>';
+    html += '<div style="text-align:right"><div style="color:#00ff88;font-size:16px;font-weight:800">$' + ex.materialTotal.toFixed(2) + '</div><div style="color:#666;font-size:9px">material for run</div></div></div>';
+    html += '</div></td></tr>';
+    return html;
+  }
+
   function renderRectDuctCalcSection(sec, gauge) {
-    var html = '';
-    html += '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Perimeter Class</th><th style="padding:4px;text-align:center;width:55px">Raw $/LF</th><th style="padding:4px;text-align:center;width:55px">Shop +$/LF</th><th style="padding:4px;text-align:center;width:55px">Labor Hrs/LF</th></tr>';
+    var html = renderRectDuctExamplePanel(gauge);
+    html += '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Perimeter Class</th><th style="padding:4px;text-align:center;width:55px">Shell $/LF</th><th style="padding:4px;text-align:center;width:55px">Shop +$/LF</th><th style="padding:4px;text-align:center;width:72px">Labor Hrs/LF</th></tr>';
     for (var i = 0; i < RECT_PERIM_CLASSES.length; i++) {
       var pc = RECT_PERIM_CLASSES[i];
       var calc = calcRectDuctRawPerLF(pc.refPerim, gauge);
-      // Liner adder per LF when toggle is active
-      var linerAdder = 0;
-      if (pbLinerActive) {
-        var linerSF = getActiveLinerPricePerSF();
-        linerAdder = (pc.refPerim / 12) * linerSF;
-      }
       var classKey = 'duct-rect-p' + pc.maxPerim;
       var gKey = classKey + '-g' + gauge;
-      // Raw material: auto-calc (read-only display) or user-override
       var saved = priceBookCache ? priceBookCache[gKey] : null;
-      var baseRaw = (saved && saved.materialCost != null) ? saved.materialCost : (calc.rawMaterialPerLF > 0 ? calc.rawMaterialPerLF : null);
-      var rawMc = baseRaw != null ? baseRaw + linerAdder : (linerAdder > 0 ? linerAdder : null);
+      var rawMc = (saved && saved.materialCost != null) ? saved.materialCost : (calc.rawMaterialPerLF > 0 ? calc.rawMaterialPerLF : null);
       var isAutoCalc = !(saved && saved.materialCost != null) && calc.rawMaterialPerLF > 0;
-      // Shop adder: per perimeter class, editable
       var shopKey = classKey + '-shop';
       var shopSaved = priceBookCache ? priceBookCache[shopKey] : null;
       var shopAdder = (shopSaved && shopSaved.materialCost != null) ? shopSaved.materialCost : null;
-      // Fallback to RECT_DUCT_SHOP_DEFAULTS if no user override
       var shopIsDefault = false;
       if (shopAdder == null && RECT_DUCT_SHOP_DEFAULTS[pc.maxPerim] != null) {
         shopAdder = RECT_DUCT_SHOP_DEFAULTS[pc.maxPerim];
         shopIsDefault = true;
       }
-      // Labor hrs: total across all categories
       var totalDuctLh = getTotalLaborHrs(classKey);
       html += '<tr style="border-bottom:1px solid rgba(15,52,96,0.3)">';
       html += '<td style="padding:4px;color:#e0e0e0;font-size:11px">' + pc.label + ' <span style="color:#555;font-size:9px">' + calc.weightPerLF.toFixed(1) + ' lbs/LF</span></td>';
-      // Raw material column
       html += '<td style="padding:4px 2px">';
       if (isAutoCalc) {
-        html += '<input type="text" value="' + rawMc.toFixed(2) + '" placeholder="\u2014" '
-          + 'style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:#009966;padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;font-style:italic" '
-          + 'onchange="updatePBEntry(\'' + gKey + '\',\'materialCost\',this.value)" title="Auto-calc from $/lb \u2014 edit to override">';
+        html += '<input type="text" value="' + (rawMc != null ? rawMc.toFixed(2) : '') + '" placeholder="\u2014" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:#009966;padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;font-style:italic" onchange="updatePBEntry(\'' + gKey + '\',\'materialCost\',this.value)" title="Auto-calc shell from $/lb">';
       } else {
-        html += '<input type="text" value="' + (rawMc != null ? rawMc.toFixed(2) : '') + '" placeholder="\u2014" '
-          + 'style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:#00ff88;padding:3px 4px;border-radius:3px;font-size:11px;text-align:right" '
-          + 'onchange="updatePBEntry(\'' + gKey + '\',\'materialCost\',this.value)">';
+        html += '<input type="text" value="' + (rawMc != null ? rawMc.toFixed(2) : '') + '" placeholder="\u2014" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:#00ff88;padding:3px 4px;border-radius:3px;font-size:11px;text-align:right" onchange="updatePBEntry(\'' + gKey + '\',\'materialCost\',this.value)">';
       }
-      html += '</td>';
-      // Shop adder column (italic if default, solid if user-overridden)
-      html += '<td style="padding:4px 2px">';
+      html += '</td><td style="padding:4px 2px">';
       var shopColor = shopIsDefault ? '#cc8800' : '#ffaa00';
       var shopItalic = shopIsDefault ? 'font-style:italic' : '';
-      html += '<input type="text" value="' + (shopAdder != null ? shopAdder.toFixed(2) : '') + '" placeholder="\u2014" '
-        + 'style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:' + shopColor + ';padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;' + shopItalic + '" '
-        + 'onchange="updatePBEntry(\'' + shopKey + '\',\'materialCost\',this.value)" title="' + (shopIsDefault ? 'Default from pricing log \u2014 edit to override' : 'User override') + '">';
-      html += '</td>';
-      // Labor hrs
-      html += '<td style="padding:4px 2px;text-align:center;cursor:pointer" onclick="toggleRadarChart(\'' + classKey + '\',\'duct\',\'\')" title="Click to edit labor breakdown">';
-      html += '<span style="color:#ffaa00;font-size:11px">' + (totalDuctLh > 0 ? totalDuctLh.toFixed(2) + 'h' : '\u2014') + '</span>';
-      html += ' <span style="color:#555;font-size:9px">\u25BC</span>';
-      html += '</td>';
-      html += '</tr>';
-      // Radar chart row
+      html += '<input type="text" value="' + (shopAdder != null ? shopAdder.toFixed(2) : '') + '" placeholder="\u2014" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:' + shopColor + ';padding:3px 4px;border-radius:3px;font-size:11px;text-align:right;' + shopItalic + '" onchange="updatePBEntry(\'' + shopKey + '\',\'materialCost\',this.value)">';
+      html += '</td><td style="padding:4px 2px;text-align:center;cursor:pointer" onclick="toggleRadarChart(\'' + classKey + '\',\'duct\',\'\')"><span style="color:#ffaa00;font-size:11px">' + (totalDuctLh > 0 ? totalDuctLh.toFixed(2) + 'h' : '\u2014') + '</span> <span style="color:#555;font-size:9px">\u25BC</span></td></tr>';
       if (radarChartTarget === classKey) {
-        html += '<tr onclick="event.stopPropagation()"><td colspan="4" style="padding:8px;background:rgba(15,52,96,0.2);border-bottom:1px solid #0f3460">';
-        html += renderRadarChart(classKey, 'duct', radarChartSubType);
-        html += '</td></tr>';
+        html += '<tr onclick="event.stopPropagation()"><td colspan="4" style="padding:8px;background:rgba(15,52,96,0.2);border-bottom:1px solid #0f3460">' + renderRadarChart(classKey, 'duct', radarChartSubType) + '</td></tr>';
       }
     }
+    html += '<tr><td colspan="3" style="padding:6px 4px;font-size:9px;color:#666">Shell $/LF is galvanized only. Liner is size-specific — use the example calculator above. Total material = shell + liner + shop.</td></tr>';
     return html;
   }
-  
+
+  window.updatePBRectDuctExample = function(field, value) {
+    pbRectDuctExample[field] = value;
+    renderPriceBook();
+  };
+
+  window.updatePBSqwingExample = function(field, value) {
+    pbSqwingExample[field] = value;
+    renderPriceBook();
+    pbSaveLayout();
+  };
+
   window.setLaborCat = function(catKey) {
     activeLaborCat = catKey;
     renderPriceBook();
@@ -1906,10 +2309,10 @@ export function installPriceBook(ctx = {}) {
 
   function getInsulationThicknessOptions() {
     return INSULATION_DEFAULTS.thicknessOptions || [
+      { value: 0.5, label: '0.5"' },
       { value: 1, label: '1"' },
       { value: 1.5, label: '1.5"' },
       { value: 2, label: '2"' },
-      { value: 3, label: '3"' },
     ];
   }
 
@@ -2314,7 +2717,7 @@ export function installPriceBook(ctx = {}) {
   
   window.updatePBEntry = async function(key, prop, value) {
     var existing = (priceBookCache && priceBookCache[key]) || { key: key };
-    existing[prop] = value === '' ? null : parseFloat(value) || null;
+    existing[prop] = parsePbNumeric(value);
     await savePriceBookEntry(key, existing);
     var wrapPrefix = INSULATION_WRAP_PB_KEY + '-t';
     if (prop === 'materialCost' && key.indexOf(wrapPrefix) === 0) {
@@ -2340,6 +2743,10 @@ export function installPriceBook(ctx = {}) {
     savePriceBookEntry,
     getMaterialForGauge,
     getTotalLaborHrs,
+    getHangerLaborBreakdown,
+    calcHangerLaborHours,
+    getHangerLaborUnit,
+    getHangerMaterialUnit: getHangerPriceBookMaterialUnit,
     getShopSettings,
     getActiveLinerPricePerSF,
     getLinerPricePerSFByThickness,

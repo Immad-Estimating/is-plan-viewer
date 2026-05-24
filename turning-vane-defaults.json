@@ -1,0 +1,50 @@
+{
+    "_meta": {
+    "version": "1.2.0",
+    "lastUpdated": "2026-05-24",
+    "description": "Square-throat (sqwing) double turning vane assembly. Default vane type is double-2in (double turning vane). Component $/EA and $/LF are material only; shop fabrication is a flat $/EA adder by min-width class."
+  },
+  "takeoffDefaults": {
+    "enabled": true,
+    "defaultVaneType": "double-2in",
+    "shopLaborRatePerHr": 45
+  },
+  "vaneTypes": {
+    "double-2in": {
+      "label": "Double vane — 2\" spacing",
+      "spacingIn": 2.125
+    },
+    "double-4in": {
+      "label": "Double vane — 4\" spacing",
+      "spacingIn": 3.25
+    }
+  },
+  "assemblies": {
+    "sqwing-turning-vanes": [
+      { "componentKey": "rect-double-vane", "quantity": "vaneCount" },
+      { "componentKey": "rect-vane-rail", "quantity": "railLengthEach" }
+    ]
+  },
+  "pricing": {
+    "rect-double-vane": {
+      "materialCost": 5.42,
+      "materialUnit": "EA",
+      "label": "Double Turning Vane"
+    },
+    "rect-vane-rail": {
+      "materialCostPerLf": 5.02,
+      "materialUnit": "LF",
+      "label": "Vane Rail"
+    }
+  },
+  "vaneShopDefaults": {
+    "6": 22.95,
+    "8": 32.2,
+    "10": 36.75,
+    "12": 40.9,
+    "16": 36.9,
+    "20": 32.2,
+    "24": 28.73,
+    "30": 22.11
+  }
+}

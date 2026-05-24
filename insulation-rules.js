@@ -2,7 +2,10 @@ import {
   INSULATION_DEFAULTS,
   RECT_PERIM_CLASSES,
   INSULATION_ROUND_DIAM_CLASSES,
+  RECT_FITTING_SA,
+  calcRectFittingSA,
 } from './price-defaults.js';
+import { parsePlenumLengthInches, getRoundFittingTrueDiameterIn } from './duct-dims.js';
 
 const WRAP_PRODUCT_KEY = 'fiberglass-duct-wrap-fsk';
 const TAPE_PRODUCT_KEY = 'foil-scrim-vapor-tape';
@@ -61,14 +64,44 @@ export function resolveInsulationLaborPriceBookKey(item = {}, defaults = INSULAT
   return getInsulationLaborPriceBookKey(defaults, cls);
 }
 
-/** Stable key for thickness-specific price book / cost maps (1, 1-5, 2, 3). */
+/** Canonical insulation wrap thickness tiers (inches). */
+export const INSULATION_THICKNESS_INCHES = [0.5, 1, 1.5, 2];
+
+/** Map legacy price-book / override keys to current keys (1→0-5, 1-5→1, 2→1-5, 3→2). */
+export const INSULATION_THICKNESS_LEGACY_KEY_MAP = {
+  '1': '0-5',
+  '1-5': '1',
+  '2': '1-5',
+  '3': '2',
+};
+
+/** Stable key for thickness-specific price book / cost maps (0-5, 1, 1-5, 2). */
 export function insulationThicknessKey(thicknessIn) {
-  const t = toNumber(thicknessIn, 1.5);
+  const t = normalizeInsulationThicknessIn(thicknessIn);
+  if (Math.abs(t - 0.5) < 0.01) return '0-5';
   if (Math.abs(t - 1) < 0.01) return '1';
   if (Math.abs(t - 1.5) < 0.01) return '1-5';
   if (Math.abs(t - 2) < 0.01) return '2';
-  if (Math.abs(t - 3) < 0.01) return '3';
   return String(t).replace('.', '-');
+}
+
+/** Snap to a catalog thickness; maps removed 3\" tier to 2\" and other values to nearest tier. */
+export function normalizeInsulationThicknessIn(thicknessIn, defaultIn = 1.5) {
+  const t = toNumber(thicknessIn, defaultIn);
+  for (const tier of INSULATION_THICKNESS_INCHES) {
+    if (Math.abs(t - tier) < 0.01) return tier;
+  }
+  if (Math.abs(t - 3) < 0.01) return 2;
+  let best = INSULATION_THICKNESS_INCHES[0];
+  let bestDist = Math.abs(t - best);
+  for (const tier of INSULATION_THICKNESS_INCHES) {
+    const d = Math.abs(t - tier);
+    if (d < bestDist) {
+      best = tier;
+      bestDist = d;
+    }
+  }
+  return best;
 }
 
 export function insulationWrapPriceBookKey(thicknessIn, defaults = INSULATION_DEFAULTS) {
@@ -234,6 +267,107 @@ function calculateTapeComponent(rule, product, basis, defaults, tapeEnabled) {
   };
 }
 
+/**
+ * External wrap on round/spiral fittings: cylinder using true OD and a short effective run length.
+ */
+export function resolveRoundFittingInsulationBasis(fitting = {}, options = {}) {
+  const externalInsulation = options.externalInsulation || fitting.externalInsulation;
+  if (!externalInsulation || externalInsulation.enabled === false) return null;
+
+  const shape = options.shape || inferInsulationShape(fitting);
+  if (shape !== 'round' && shape !== 'spiral') return null;
+
+  const linerIn = parseFloat(fitting.linerThicknessIn ?? fitting.liner) || 0;
+  const lined = !!(fitting.lined || linerIn > 0);
+  const trueD = getRoundFittingTrueDiameterIn(fitting, linerIn, lined);
+  if (!trueD || trueD <= 0) return null;
+
+  const runLengthIn = Math.max(12, trueD);
+  const surfaceAreaSf = (Math.PI * trueD * runLengthIn) / 144;
+  const perimeterFt = (Math.PI * trueD) / 12;
+  if (!surfaceAreaSf || !perimeterFt) return null;
+
+  return {
+    surfaceAreaSf,
+    perimeterFt,
+    lengthFt: surfaceAreaSf / perimeterFt,
+    sizeA: String(Math.round(trueD * 1000) / 1000),
+    sizeB: fitting.sizeB,
+    shape,
+    externalInsulation,
+  };
+}
+
+/**
+ * Rect or round fitting wrap basis (dispatches by shape).
+ */
+export function resolveFittingInsulationBasis(fitting = {}, options = {}) {
+  const shape = options.shape || inferInsulationShape(fitting);
+  if (shape === 'round' || shape === 'spiral') {
+    return resolveRoundFittingInsulationBasis(fitting, options);
+  }
+  return resolveRectFittingInsulationBasis(fitting, options);
+}
+
+/**
+ * Surface area basis for rectangular fitting external wrap (true outer dims).
+ * Uses the same SA model as sheet-metal costing; lengthFt is derived so perimeter × length = SA.
+ */
+export function resolveRectFittingInsulationBasis(fitting = {}, options = {}) {
+  const externalInsulation = options.externalInsulation || fitting.externalInsulation;
+  if (!externalInsulation || externalInsulation.enabled === false) return null;
+
+  const shape = options.shape || inferInsulationShape(fitting);
+  if (shape !== 'rect' && shape !== 'oval') return null;
+
+  const baseKey = options.baseKey;
+  if (!baseKey || !RECT_FITTING_SA[baseKey]) return null;
+
+  const fitDimSet = options.fitDimSet;
+  const mainDims = fitDimSet?.mainTrue || parseInsulationSize(fitting.sizeA, fitting.sizeB);
+  if (!mainDims?.W || !mainDims?.H) return null;
+
+  const branchDims = fitDimSet?.branchTrue
+    || (fitDimSet?.branchInternal ? fitDimSet.branchInternal : null)
+    || (fitting.sizeB && baseKey !== 'rect-plenum' ? parseInsulationSize(fitting.sizeB) : null);
+
+  const plenumLenIn = baseKey === 'rect-plenum' ? parsePlenumLengthInches(fitting.sizeB) : null;
+
+  const surfaceAreaSf = calcRectFittingSA(
+    baseKey,
+    mainDims.W,
+    mainDims.H,
+    baseKey === 'rect-plenum' ? plenumLenIn : branchDims?.W,
+    baseKey === 'rect-plenum' ? undefined : branchDims?.H,
+  );
+  if (!surfaceAreaSf || surfaceAreaSf <= 0) return null;
+
+  const perimeterFt = getInsulationPerimeterFt(
+    { sizeA: `${mainDims.W}x${mainDims.H}`, shape },
+    shape,
+  );
+  if (!perimeterFt) return null;
+
+  const lengthFt = surfaceAreaSf / perimeterFt;
+
+  let sizeBLabel = fitting.sizeB;
+  if (baseKey === 'rect-plenum' && plenumLenIn != null) {
+    sizeBLabel = String(plenumLenIn);
+  } else if (branchDims) {
+    sizeBLabel = `${branchDims.W}x${branchDims.H}`;
+  }
+
+  return {
+    surfaceAreaSf,
+    perimeterFt,
+    lengthFt,
+    sizeA: `${mainDims.W}x${mainDims.H}`,
+    sizeB: sizeBLabel,
+    shape,
+    externalInsulation,
+  };
+}
+
 /** Combined wrap + optional tape bundle for one duct run. */
 export function calculateInsulationBundleForItem(item = {}, defaults = INSULATION_DEFAULTS, options = {}) {
   const duct = item.duct || {};
@@ -243,11 +377,28 @@ export function calculateInsulationBundleForItem(item = {}, defaults = INSULATIO
   if (!standard) return null;
   const shape = options.shape || inferInsulationShape(item);
   if (shape === 'flex') return null;
-  const lengthFt = toNumber(options.lengthFt != null ? options.lengthFt : (item.lengthFt != null ? item.lengthFt : (item.distance && item.distance.value)), 0);
-  const perimeterFt = options.perimeterFt != null ? toNumber(options.perimeterFt, 0) : getInsulationPerimeterFt(item, shape);
-  if (!lengthFt || !perimeterFt) return null;
 
-  const surfaceAreaSf = perimeterFt * lengthFt;
+  let lengthFt;
+  let perimeterFt;
+  let surfaceAreaSf;
+
+  if (options.surfaceAreaSf != null && toNumber(options.surfaceAreaSf, 0) > 0) {
+    surfaceAreaSf = toNumber(options.surfaceAreaSf, 0);
+    perimeterFt = options.perimeterFt != null
+      ? toNumber(options.perimeterFt, 0)
+      : getInsulationPerimeterFt(item, shape);
+    lengthFt = perimeterFt > 0 ? surfaceAreaSf / perimeterFt : 0;
+  } else {
+    lengthFt = toNumber(
+      options.lengthFt != null ? options.lengthFt : (item.lengthFt != null ? item.lengthFt : (item.distance && item.distance.value)),
+      0,
+    );
+    perimeterFt = options.perimeterFt != null ? toNumber(options.perimeterFt, 0) : getInsulationPerimeterFt(item, shape);
+    if (!lengthFt || !perimeterFt) return null;
+    surfaceAreaSf = perimeterFt * lengthFt;
+  }
+
+  if (!surfaceAreaSf || !perimeterFt) return null;
   const products = defaults.products || {};
   const wrapRule = getWrapRule(standard);
   const tapeRule = getTapeRule(standard);
@@ -256,9 +407,9 @@ export function calculateInsulationBundleForItem(item = {}, defaults = INSULATIO
   const wrapProduct = products[wrapRule.product || WRAP_PRODUCT_KEY];
   if (!wrapProduct) return null;
 
-  const thicknessIn = toNumber(
+  const thicknessIn = normalizeInsulationThicknessIn(
     externalInsulation.thicknessIn,
-    toNumber(defaults.takeoffDefaults && defaults.takeoffDefaults.defaultThicknessIn, 1.5)
+    toNumber(defaults.takeoffDefaults && defaults.takeoffDefaults.defaultThicknessIn, 1.5),
   );
   const priceBookCache = options.priceBookCache || null;
   const wrapMaterialCostRate = getWrapMaterialCostPerSf(thicknessIn, defaults, priceBookCache);

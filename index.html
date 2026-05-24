@@ -132,6 +132,14 @@
   .cs-application-math div { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .cs-application-math b { color: #fff; font-size: 10px; }
   .cs-application-math span { color: #cfe8ff; font-size: 10px; text-align: right; }
+  .cs-labor-master { margin-bottom: 10px; background: rgba(8,14,27,0.58); border: 1px solid rgba(255,212,59,0.2); border-radius: 12px; }
+  .cs-labor-master summary { cursor: pointer; padding: 9px 10px; font-size: 11px; font-weight: 800; color: #ffd43b; list-style: none; }
+  .cs-labor-master summary::-webkit-details-marker { display: none; }
+  .cs-labor-master-body { padding: 0 10px 10px; display: grid; gap: 8px; }
+  .cs-labor-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .cs-labor-row label { color: #93a4bd; font-size: 10px; display: flex; flex-direction: column; gap: 3px; }
+  .cs-labor-row input { background: #0b1222; border: 1px solid rgba(116,192,252,0.18); color: #fff; border-radius: 8px; padding: 7px 8px; font-size: 11px; width: 100%; }
+  .cs-labor-preview { font-size: 10px; color: #cfe8ff; line-height: 1.45; }
   .cs-joint-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 8px; }
   .cs-duct-policy { margin-top: 12px; border-top: 1px solid rgba(116,192,252,0.12); padding-top: 10px; display: grid; grid-template-columns: 1fr 92px 92px; gap: 8px; align-items: center; }
   .cs-duct-policy b { display: block; font-size: 12px; color: #fff; }
@@ -156,6 +164,86 @@
   .duct-draw-bar select:focus, .duct-draw-bar input:focus { outline: none; border-color: #e94560; }
   .duct-draw-bar .dd-dim { width: 55px; text-align: center; font-weight: 600; }
   .duct-draw-bar .dd-hint { color: #a0a0c0; font-size: 11px; }
+  .duct-draw-bar .dd-hanger-toggle { background: #1a1a2e; border: 1px solid #0f3460; color: #ffaa00; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 700; letter-spacing: 0.3px; transition: all 0.15s; }
+  .duct-draw-bar .dd-hanger-toggle:hover { border-color: #ffaa00; background: rgba(255,170,0,0.08); }
+  .duct-draw-bar .dd-hanger-toggle.open { border-color: #ffaa00; background: rgba(255,170,0,0.14); color: #ffd43b; }
+
+  /* Duct draw — hanger support picker */
+  .duct-hanger-panel {
+    display: none;
+    position: absolute;
+    top: 52px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 56;
+    width: min(680px, calc(100vw - 32px));
+    background: linear-gradient(165deg, #121a33 0%, #16213e 55%, #10182c 100%);
+    border: 1px solid #2a4a7a;
+    border-radius: 10px;
+    padding: 12px 14px 14px;
+    box-shadow: 0 10px 32px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.04);
+    cursor: default;
+  }
+  .duct-hanger-panel.active { display: block; }
+  .duct-hanger-panel.pinned { transform: none; }
+  .dhp-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 10px; }
+  .dhp-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #e0e0e0; letter-spacing: 0.4px; text-transform: uppercase; }
+  .dhp-title-icon { width: 22px; height: 22px; border-radius: 6px; background: rgba(255,170,0,0.12); border: 1px solid rgba(255,170,0,0.35); display: flex; align-items: center; justify-content: center; color: #ffaa00; font-size: 13px; }
+  .dhp-sub { font-size: 10px; color: #7a8aaa; font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .dhp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 640px) { .dhp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .dhp-card {
+    position: relative;
+    background: rgba(10,16,32,0.55);
+    border: 1px solid #1e3a5f;
+    border-radius: 8px;
+    padding: 10px 10px 9px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s, transform 0.12s, box-shadow 0.15s;
+    overflow: hidden;
+  }
+  .dhp-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 20% 0%, rgba(255,170,0,0.08), transparent 55%);
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+  }
+  .dhp-card:hover { border-color: #3d6aa0; background: rgba(15,52,96,0.35); transform: translateY(-1px); }
+  .dhp-card:hover::before { opacity: 1; }
+  .dhp-card.selected {
+    border-color: #ffaa00;
+    background: rgba(255,170,0,0.08);
+    box-shadow: 0 0 0 1px rgba(255,170,0,0.25), 0 6px 18px rgba(255,170,0,0.12);
+  }
+  .dhp-card.selected::before { opacity: 1; }
+  .dhp-card-icon { height: 28px; margin-bottom: 6px; display: flex; align-items: flex-end; justify-content: center; color: #8aa0c0; }
+  .dhp-card.selected .dhp-card-icon { color: #ffd43b; }
+  .dhp-card-label { font-size: 11px; font-weight: 700; color: #d8deea; line-height: 1.25; }
+  .dhp-card.selected .dhp-card-label { color: #fff; }
+  .dhp-card-meta { margin-top: 4px; font-size: 9px; color: #667a99; line-height: 1.35; }
+  .dhp-card-badge {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    font-size: 8px;
+    font-weight: 700;
+    color: #ffaa00;
+    background: rgba(255,170,0,0.12);
+    border: 1px solid rgba(255,170,0,0.28);
+    border-radius: 999px;
+    padding: 1px 6px;
+    letter-spacing: 0.2px;
+  }
+  .dhp-foot { margin-top: 9px; font-size: 10px; color: #6a7f9f; text-align: center; }
+  .dhp-foot strong { color: #ffaa00; font-weight: 700; }
+  .dhp-height { display: none; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(42,74,122,0.55); font-size: 11px; color: #a0a0c0; }
+  .dhp-height.show { display: flex; }
+  .dhp-height input { width: 42px; text-align: center; font-weight: 700; background: #1a1a2e; border: 1px solid #0f3460; color: #ffaa00; padding: 4px 6px; border-radius: 4px; font-size: 12px; }
+  .dhp-height input:focus { outline: none; border-color: #ffaa00; }
   .anno-controls { position: absolute; top: 8px; right: 12px; z-index: 50; display: flex; gap: 8px; align-items: center; }
   .anno-btn { background: #16213e; border: 1px solid #0f3460; color: #a0a0c0; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; display: flex; align-items: center; gap: 5px; transition: background 0.15s; }
   .anno-btn:hover { background: #0f3460; color: #e0e0e0; }
@@ -815,10 +903,27 @@
       <span id="ddDiamGroup"><label>⌀</label><input type="text" id="ddDiam" class="dd-dim" value="14"></span>
       <span id="ddRectGroup" style="display:none"><label title="Internal plan size (airway)">Int W</label><input type="text" id="ddW" class="dd-dim" value="24"><label>×</label><input type="text" id="ddH" class="dd-dim" value="12" title="Internal plan height"></span>
       <span id="ddLinerGroup" style="display:none"><label>Liner</label><select id="ddLiner" onchange="onDuctLinerChanged()" style="padding:3px 6px;font-size:12px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;border-radius:4px"></select></span>
-      <span id="ddInsGroup"><label>Ins</label><button id="ddInsToggle" onclick="toggleDuctInsulation()" style="background:#0f3460;color:#a0a0c0;border:1px solid #1a4080;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px">Off</button><select id="ddInsThickness" onchange="syncInsulationSettingsOnTakeoff()" style="padding:3px 6px;font-size:12px"><option value="1">1&quot;</option><option value="1.5" selected>1.5&quot;</option><option value="2">2&quot;</option><option value="3">3&quot;</option></select><select id="ddInsStandard" onchange="syncInsulationSettingsOnTakeoff()" style="padding:3px 6px;font-size:12px;max-width:140px"></select></span>
+      <span id="ddInsGroup"><label>Ins</label><button id="ddInsToggle" onclick="toggleDuctInsulation()" style="background:#0f3460;color:#a0a0c0;border:1px solid #1a4080;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px">Off</button><select id="ddInsThickness" onchange="syncInsulationSettingsOnTakeoff()" style="padding:3px 6px;font-size:12px"><option value="0.5">0.5&quot;</option><option value="1">1&quot;</option><option value="1.5" selected>1.5&quot;</option><option value="2">2&quot;</option></select><select id="ddInsStandard" onchange="syncInsulationSettingsOnTakeoff()" style="padding:3px 6px;font-size:12px;max-width:140px"></select></span>
       <label>Ga</label><select id="ddGauge" style="padding:3px 6px;font-size:12px"><option value="26">26</option><option value="24">24</option><option value="22">22</option></select>
+      <button type="button" class="dd-hanger-toggle" id="ddHangerToggle" onclick="event.stopPropagation();toggleDuctHangerPanel()" title="Choose hanger support type">⛓ Strap</button>
       <span class="dd-hint">Click to draw · Enter to finish</span>
       <button class="tool-pin-btn" id="ddPinBtn" onclick="event.stopPropagation(); togglePinDuctBar()" title="Pin position">📌</button>
+    </div>
+    <div class="duct-hanger-panel" id="ductHangerPanel">
+      <div class="dhp-header" id="dhpDragHandle" style="cursor:move;user-select:none">
+        <div class="dhp-title">
+          <span class="dhp-title-icon">⛓</span>
+          <span>Support from Structure <span class="dhp-sub">— applies to each new duct run</span></span>
+        </div>
+        <button type="button" class="tool-pin-btn" id="dhpPinBtn" onclick="event.stopPropagation();togglePinDuctHangerPanel()" title="Pin panel position">📌</button>
+      </div>
+      <div class="dhp-grid" id="dhpGrid"></div>
+      <div class="dhp-height" id="dhpHeightRow">
+        <label for="ddHangerHeight">Structure drop</label>
+        <input type="text" id="ddHangerHeight" class="dd-dim" value="2" title="Feet from structure to bottom of duct" onchange="onDuctHangerHeightChanged()">
+        <span>ft · used for strap / wire LF</span>
+      </div>
+      <div class="dhp-foot">Default is <strong>strap</strong> (galvanized roll stock). Pick a different support before drawing heavier mains.</div>
     </div>
     <!-- Fitting palette -->
     <div class="fitting-palette" id="fittingPalette">
@@ -1083,14 +1188,16 @@ import MultiSelect from './multiselect.js';
 import ScheduleAI from './schedule-ai.js';
 import HVACLibrary from './hvac-library.js';
 import { installPriceBook } from './price-book.js';
-import { calculateInsulationBundleForItem, getInsulationPriceBookLaborKey } from './insulation-rules.js';
+import { calculateInsulationBundleForItem, getInsulationPriceBookLaborKey, resolveFittingInsulationBasis, normalizeInsulationThicknessIn } from './insulation-rules.js';
 import { installTakeoffRenderer } from './takeoff-renderer.js';
 import { installInsertPalette } from './insert-palette.js';
 import { installProjectShell } from './project-shell.js';
 import { installBackupRestore } from './backup-restore.js';
 import { installCommandRoll } from './command-roll.js';
 import { installConnectorStandards } from './connector-standards.js?v=flex-image-preview';
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerOptionByThickness, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, LABOR_RATES, LABOR_DEFAULT_RATE, HANGER_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, loadLaborDefaults, loadHangerDefaults, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, saveConnectorDefaultsOverride, getFlexMaterialCostPerFt, getFlexPriceBookKey } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerOptionByThickness, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, LABOR_RATES, LABOR_DEFAULT_RATE, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, loadLaborDefaults, loadHangerDefaults, loadTurningVaneDefaults, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, saveConnectorDefaultsOverride, getFlexMaterialCostPerFt, getFlexPriceBookKey, getRectDuctPerimeterLaborKey, findMinWidthClass } from './price-defaults.js';
+import { calculateSqwingVaneAssemblyCost, computeSquareThroatVaneCount } from './turning-vane-rules.js';
+import { drawSqwingTurningVanesStack } from './sqwing-vane-graphics.js';
 import {
   resolveRectDuctDimensionSet,
   resolveRectDuctDimensionSetFromSizes,
@@ -1100,9 +1207,22 @@ import {
   getCanvasDuctSizeLabel,
   loadStoredDimensionView,
   resolveRectFittingDimensionSetFromSizes,
+  resolveRectFittingCanvasSizes,
+  parsePlenumLengthInches,
   getRectFittingPricingSizeKey,
   getFittingLinerThicknessIn,
   formatFittingSizeDisplay,
+  parseCharacteristicDimInches,
+  inferFittingShape,
+  shouldDrawFittingLinerOnCanvas,
+  getSquareWingPlanWidthInches,
+  getSquareWingPlanWidthPx,
+  getFittingWithConnectorDims,
+  getRectJointShellSizeStr,
+  getRoundFittingTrueDiameterIn,
+  resolveElbowCanvasGeom,
+  rectElbowSweepRadians,
+  elbowCanvasGeomBoundingRadius,
 } from './duct-dims.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs';
 
@@ -1376,6 +1496,10 @@ let startX, startY;
 // Measurement state
 let measureMode = false;
 let ductDrawMode = false;
+let ductDrawHangerKey = 'hanger-strap';
+let ductHangerPanelOpen = false;
+let ductDrawHangerHeightFt = 2;
+let hangerPickerEditMeasId = null;
 let measPoints = [];
 let mousePos = null;
 let calibrationMode = false;
@@ -1528,6 +1652,20 @@ function getCostDefaults(type, sizeA, sizeB, roundTypeOverride, linerOpts) {
   if (lh == null && (shape === 'rect' || shape === 'oval') && lined && pbSizeA) {
     lh = getTotalLaborHrs(pbKey + '-' + pbSizeA);
     if (!lh) lh = getTotalLaborHrs(pbKey);
+  }
+  if (type === 'sqwing' && shape === 'rect') {
+    const vaneDimSet = resolveRectFittingDimensionSetFromSizes(sizeA, sizeB, linerIn, lined);
+    const mainI = vaneDimSet && vaneDimSet.mainInternal;
+    const mwMax = mainI && mainI.W > 0 && mainI.H > 0
+      ? findMinWidthClass(mainI.W, mainI.H)
+      : null;
+    const vaneAsm = calculateSqwingVaneAssemblyCost(
+      { type: 'sqwing', sizeA, sizeB },
+      vaneDimSet,
+      TURNING_VANE_DEFAULTS,
+      { priceBookCache, mwMax },
+    );
+    if (vaneAsm.materialCost) mc = (mc != null ? mc : 0) + vaneAsm.materialCost;
   }
   return {
     phase: rt.defaultPhase || 'rough',
@@ -1735,19 +1873,29 @@ function refreshAutoCouplingsForMeasurement(m, page) {
       fits.push(f);
     }
     const defaults = getAutoCouplingCostDefaults(m.duct, m.gauge || '26');
+    const ductLinerIn = parseFloat(m.duct && m.duct.liner) || 0;
+    const ductLined = !!(m.lined || ductLinerIn > 0);
+    // Rect/oval: keep internal plan size on the joint; shell sizing is applied once in duct-dims / compiler.
+    let jointSizeA = (m.duct && m.duct.dims) || '';
+    if (m.duct && (m.duct.type === 'round' || m.duct.type === 'spiral') && jointSizeA) {
+      jointSizeA = String(getRoundFittingTrueDiameterIn({ sizeA: jointSizeA }, ductLinerIn, ductLined));
+    }
     Object.assign(f, {
       type: fitSpec.fittingType,
       x: placement.x,
       y: placement.y,
       rotation: placement.rotation,
       mirrored: false,
-      sizeA: m.duct.dims || '',
+      sizeA: jointSizeA,
       sizeB: '',
       label: null,
       shape: fitSpec.shape,
       roundType: fitSpec.roundType,
       gauge: m.gauge || null,
       systemSymbol: m.systemSymbol || null,
+      liner: ductLinerIn,
+      linerThicknessIn: ductLinerIn,
+      lined: ductLined,
       autoCoupling: true,
       _noLabel: true,
       sourceMeasurementId: m.id,
@@ -1870,6 +2018,37 @@ function getSelectedFittingLinerIn() {
   const sel = document.getElementById('fpLiner');
   if (!sel) return getDefaultLinerThicknessForDuctType('rect');
   return parseFloat(sel.value) || 0;
+}
+
+/** Ghost / Command Roll preview object — same liner + wrap fields as placeFittingAtPoint. */
+function buildFittingPlacementPreview(overrides = {}) {
+  const shape = overrides.shape ?? currentFittingShape ?? 'round';
+  const fitType = overrides.type ?? selectedFittingType;
+  const rawLiner = overrides.liner != null
+    ? parseFloat(overrides.liner)
+    : (overrides.linerThicknessIn != null
+      ? parseFloat(overrides.linerThicknessIn)
+      : getSelectedFittingLinerIn());
+  const normalizedLiner = getFittingLinerThicknessIn(Number.isFinite(rawLiner) ? rawLiner : 0, shape);
+  return {
+    type: fitType,
+    x: overrides.x ?? 0,
+    y: overrides.y ?? 0,
+    rotation: overrides.rotation ?? 0,
+    mirrored: overrides.mirrored ?? false,
+    shape,
+    roundType: shape === 'round' ? (overrides.roundType ?? roundDuctType) : null,
+    sizeA: overrides.sizeA ?? (document.getElementById('fpSizeA')?.value || '14'),
+    sizeB: overrides.sizeB != null
+      ? overrides.sizeB
+      : (fitType === 'tapIncreasedArea' ? '' : (document.getElementById('fpSizeB')?.value || '')),
+    externalInsulation: overrides.externalInsulation ?? getExternalInsulationForNewFitting(),
+    _noLabel: true,
+    ...overrides,
+    liner: normalizedLiner,
+    linerThicknessIn: normalizedLiner,
+    lined: normalizedLiner > 0,
+  };
 }
 
 function populateFittingLinerControls() {
@@ -2681,6 +2860,8 @@ function getPriceBookEntry(type, sizeA) { return PriceBook.getPriceBookEntry(typ
 async function savePriceBookEntry(key, data) { return PriceBook.savePriceBookEntry(key, data); }
 function getMaterialForGauge(key, gauge) { return PriceBook.getMaterialForGauge(key, gauge); }
 function getTotalLaborHrs(baseKey, applicableCats) { return PriceBook.getTotalLaborHrs(baseKey, applicableCats); }
+function calcHangerLaborHours(h, strapLengthEachFt) { return PriceBook.calcHangerLaborHours(h, strapLengthEachFt); }
+function getHangerLaborUnitForUi(hangerKey) { return PriceBook.getHangerLaborUnit(hangerKey); }
 function getShopSettings() { return PriceBook.getShopSettings(); }
 function getActiveLinerPricePerSF() { return PriceBook.getActiveLinerPricePerSF(); }
 function getLinerPricePerSFByThickness(t) { return PriceBook.getLinerPricePerSFByThickness(t); }
@@ -2831,6 +3012,8 @@ async function savePageDataFromMemory(pageNum = currentPage) {
     laborHrsPerFt: m.laborHrsPerFt != null ? m.laborHrsPerFt : null,
     laborRate: m.laborRate != null ? m.laborRate : null,
     hangerHeightFt: m.hangerHeightFt != null ? m.hangerHeightFt : null,
+    hangerKey: m.hangerKey || null,
+    hangerSpacingFt: m.hangerSpacingFt != null ? m.hangerSpacingFt : null,
     costGroup: m.costGroup || null,
     costOverride: m.costOverride || false,
     gauge: m.gauge || null,
@@ -3108,7 +3291,7 @@ viewer.addEventListener('mousedown', (e) => {
   if (!pdfDoc) return;
   if (calibrationMode) return;
   if (_snipActive) return; // snip overlay handles its own events
-  if (e.target.closest('.anno-controls') || e.target.closest('.duct-draw-bar') || e.target.closest('.fitting-palette') || e.target.closest('#stackPalette') || e.target.closest('.ms-panel') || e.target.closest('#flexDropPopup')) return;
+  if (e.target.closest('.anno-controls') || e.target.closest('.duct-draw-bar') || e.target.closest('.duct-hanger-panel') || e.target.closest('.fitting-palette') || e.target.closest('#stackPalette') || e.target.closest('.ms-panel') || e.target.closest('#flexDropPopup')) return;
 
   if (multiSelectMoveMode) {
     if (e.ctrlKey) {
@@ -3559,7 +3742,7 @@ viewer.addEventListener('click', (e) => {
   }
   if (isPanning) return;
 
-  if (e.target.closest('.scale-widget') || e.target.closest('.duct-popup') || e.target.closest('.custom-length-popup') || e.target.closest('.calibration-banner') || e.target.closest('.anno-controls') || e.target.closest('.duct-draw-bar') || e.target.closest('.fitting-palette') || e.target.closest('.command-roll') || e.target.closest('#stackPalette') || e.target.closest('#flexDropPopup')) {
+  if (e.target.closest('.scale-widget') || e.target.closest('.duct-popup') || e.target.closest('.custom-length-popup') || e.target.closest('.calibration-banner') || e.target.closest('.anno-controls') || e.target.closest('.duct-draw-bar') || e.target.closest('.duct-hanger-panel') || e.target.closest('.fitting-palette') || e.target.closest('.command-roll') || e.target.closest('#stackPalette') || e.target.closest('#flexDropPopup')) {
     return;
   }
 
@@ -5145,8 +5328,12 @@ window.toggleDuctDraw = function() {
   viewer.classList.toggle('measuring', measureMode);
   document.getElementById('ductDrawBar').classList.toggle('active', ductDrawMode);
   if (ductDrawMode) {
+    resetDuctDrawHangerSelection();
+    syncDuctHangerToggleButton();
     CommandRoll.start({ anchor: getCommandRollStartAnchor(), duct: getDuctDrawConfig() });
   } else {
+    setDuctHangerPanelOpen(false);
+    hangerPickerEditMeasId = null;
     CommandRoll.stop();
   }
   if (!ductDrawMode) {
@@ -5233,11 +5420,12 @@ window.toggleDuctInsulation = function() {
 /** Insulation snapshot stored on each duct/fitting when drawn (toggle affects new items only). */
 function resolveExternalInsulationForCanvas(stored) {
   if (!stored || stored.enabled === false) return { enabled: false };
+  const defaultThick = INSULATION_DEFAULTS.takeoffDefaults?.defaultThicknessIn ?? 1.5;
   return {
     enabled: true,
     standardKey: stored.standardKey,
     productKey: stored.productKey,
-    thicknessIn: stored.thicknessIn,
+    thicknessIn: normalizeInsulationThicknessIn(stored.thicknessIn, defaultThick),
     displayColor: stored.displayColor || INSULATION_DEFAULTS.takeoffDefaults?.defaultDisplayColor || '#74c0fc',
     opacity: stored.opacity != null ? stored.opacity : (INSULATION_DEFAULTS.takeoffDefaults?.defaultOpacity ?? 0.22),
   };
@@ -5254,7 +5442,8 @@ function getExternalInsulationForNewFitting() {
 function getActiveExternalInsulationConfig() {
   if (!ductInsulationEnabled) return { enabled: false };
   const standardKey = document.getElementById('ddInsStandard')?.value || INSULATION_DEFAULTS.takeoffDefaults?.activeStandard || '';
-  const thicknessIn = parseFloat(document.getElementById('ddInsThickness')?.value || INSULATION_DEFAULTS.takeoffDefaults?.defaultThicknessIn || 1.5);
+  const rawThick = parseFloat(document.getElementById('ddInsThickness')?.value || INSULATION_DEFAULTS.takeoffDefaults?.defaultThicknessIn || 1.5);
+  const thicknessIn = normalizeInsulationThicknessIn(rawThick, 1.5);
   const standard = INSULATION_DEFAULTS.standards?.[standardKey] || {};
   const firstRule = (standard.rules || []).find(rule => rule.enabled !== false && rule.product);
   return {
@@ -5284,6 +5473,7 @@ window.ddTypeChanged = function() {
   const insGroup = document.getElementById('ddInsGroup');
   if (insGroup) insGroup.style.display = isFlex ? 'none' : '';
   populateDuctLinerControls();
+  if (ductDrawMode && ductHangerPanelOpen) renderDuctHangerPanel();
 };
 window.toggleDDFlexColor = function() {
   _ddFlexColor = _ddFlexColor === 'black' ? 'silver' : 'black';
@@ -5364,6 +5554,10 @@ function finishMeasurement() {
     meas.laborHrsPerFt = _dcd.laborHrsPerFt;
     meas.laborRate = _dcd.laborRate;
     meas.gauge = document.getElementById('ddGauge') ? document.getElementById('ddGauge').value : '26';
+    const drawShape = meas.duct.type === 'flex' ? 'flex' : (meas.duct.type || 'round');
+    meas.hangerKey = getSelectedDuctDrawHangerKey();
+    meas.hangerSpacingFt = getDefaultHangerSpacingFt(meas.hangerKey, drawShape);
+    meas.hangerHeightFt = isHeightEditableHanger(meas.hangerKey) ? getDuctDrawHangerHeightFt() : null;
     refreshAutoCouplingsForMeasurement(meas, currentPage);
     const lastPt = meas.points[meas.points.length - 1];
     CommandRoll.update({ anchor: lastPt, duct: meas.duct });
@@ -5453,49 +5647,41 @@ const SNAP_THRESHOLD_PX = 15; // snap distance in screen pixels
 function getFittingConnPoints(f) {
   // Connection points MUST match the exact geometry of each draw function.
   // All coordinates are in local space (0,0 = fitting center), then rotated+translated.
-  const D = inchesToPx(parseFloat(f.sizeA) || 14);
-  const D2 = f.sizeB ? inchesToPx(parseFloat(f.sizeB) || D * 0.7) : D * 0.7;
   const rot = (f.rotation || 0) * Math.PI / 180;
   const cosR = Math.cos(rot), sinR = Math.sin(rot);
   const points = [];
 
   const r = (lx, ly) => ({ x: f.x + lx * cosR - ly * sinR, y: f.y + lx * sinR + ly * cosR });
 
-  const stub = D * 0.5;
-  const CLR = D * 1.5;
-
+  const fShape = getFittingShape(f);
+  let D;
+  let D2;
+  if ((fShape === 'rect' || fShape === 'oval') && String(f.sizeA || '').includes('x')) {
+    const sz = resolveRectFittingCanvasSizes(f, inchesToPx);
+    D = sz.outerD;
+    D2 = sz.outerD2;
+  } else {
+    D = inchesToPx(parseDimension(f.sizeA));
+    D2 = f.sizeB ? inchesToPx(parseDimension(f.sizeB)) : D * 0.7;
+  }
   switch (f.type) {
-    case '90el': {
-      // Entry: center of entry end cap at x = -stub, y = 0
-      points.push(r(-stub, 0));
-      // Exit: tangent to arc at sweep angle. Arc center at (0, CLR).
-      const sweep = Math.PI / 2;
-      const eiX = CLR * Math.cos(-Math.PI/2 + sweep); // inner end
-      const eiY = CLR + CLR * Math.sin(-Math.PI/2 + sweep); // approximate centerline exit
-      const edX = -Math.sin(-Math.PI/2 + sweep);
-      const edY = Math.cos(-Math.PI/2 + sweep);
-      // Exit end cap center is at the end of the exit stub
-      points.push(r(eiX + edX * stub, eiY + edY * stub));
-      break;
-    }
-    case '45el': {
-      points.push(r(-stub, 0));
-      const sweep = Math.PI / 4;
-      const eiX = CLR * Math.cos(-Math.PI/2 + sweep);
-      const eiY = CLR + CLR * Math.sin(-Math.PI/2 + sweep);
-      const edX = -Math.sin(-Math.PI/2 + sweep);
-      const edY = Math.cos(-Math.PI/2 + sweep);
-      points.push(r(eiX + edX * stub, eiY + edY * stub));
-      break;
-    }
+    case '90el':
+    case '45el':
     case '22el': {
-      points.push(r(-stub, 0));
-      const sweep = Math.PI / 8;
-      const eiX = CLR * Math.cos(-Math.PI/2 + sweep);
-      const eiY = CLR + CLR * Math.sin(-Math.PI/2 + sweep);
-      const edX = -Math.sin(-Math.PI/2 + sweep);
-      const edY = Math.cos(-Math.PI/2 + sweep);
-      points.push(r(eiX + edX * stub, eiY + edY * stub));
+      const sweep = rectElbowSweepRadians(f.type);
+      let sz = null;
+      if ((fShape === 'rect' || fShape === 'oval') && String(f.sizeA || '').includes('x')) {
+        sz = resolveRectFittingCanvasSizes(f, inchesToPx);
+      }
+      const geom = resolveElbowCanvasGeom(f, sz, sweep, D);
+      if (geom) {
+        points.push(r(geom.entryCenter.x, geom.entryCenter.y));
+        points.push(r(geom.exitCenter.x, geom.exitCenter.y));
+      } else {
+        const stub = D * 0.5;
+        points.push(r(-stub, 0));
+        points.push(r(stub, D * 1.5));
+      }
       break;
     }
     case 'tee': {
@@ -5555,12 +5741,12 @@ function getFittingConnPoints(f) {
       break;
     }
     case 'sqwing': {
-      // Square wing elbow: entry from left, exit downward
-      // Entry at (-halfW, 0), exit at (0, halfW + stub)
-      const swStub = D * 0.5;
-      const swHalf = D / 2;
-      points.push(r(-swHalf - swStub, 0)); // entry
-      points.push(r(0, swHalf + swStub));  // exit
+      const sz = resolveRectFittingCanvasSizes(f, inchesToPx);
+      const planW = getSquareWingPlanWidthPx(sz, inchesToPx(getSquareWingPlanWidthInches(f, sz.dimSet)));
+      const swStub = planW * 0.5;
+      const swHalf = planW / 2;
+      points.push(r(-swHalf - swStub, 0));
+      points.push(r(0, swHalf + swStub));
       break;
     }
     case 'rectTap': {
@@ -6060,18 +6246,14 @@ function drawMeasureOverlay() {
 
   // Draw fitting ghost preview
   if (fittingMode && selectedFittingType && fittingMousePos) {
-    const ghostShape = currentFittingShape || 'round';
-    const ghost = {
+    const ghost = buildFittingPlacementPreview({
       type: selectedFittingType,
-      x: fittingMousePos.x, y: fittingMousePos.y,
+      x: fittingMousePos.x,
+      y: fittingMousePos.y,
       rotation: parseFloat(document.getElementById('fpRotation').value) || 0,
       mirrored: fittingPreMirrored,
-      shape: ghostShape,
-      roundType: ghostShape === 'round' ? roundDuctType : null,
-      sizeA: document.getElementById('fpSizeA').value || '14',
-      sizeB: selectedFittingType === 'tapIncreasedArea' ? '' : (document.getElementById('fpSizeB').value || ''),
-      externalInsulation: getExternalInsulationForNewFitting(),
-    };
+      shape: currentFittingShape || 'round',
+    });
     mCtx.globalAlpha = 0.5;
     drawFitting(ghost, false);
     mCtx.globalAlpha = 1.0;
@@ -6391,8 +6573,11 @@ function setupDragHandle(handleId, barId) {
 // Init drag handles after DOM
 setTimeout(() => {
   setupDragHandle('ddDragHandle', 'ductDrawBar');
+  setupDragHandle('dhpDragHandle', 'ductHangerPanel');
   setupDragHandle('annoDragHandle', 'annoPopover');
 }, 0);
+
+window.applyDuctHangerSelection = applyDuctHangerSelection;
 
 window.togglePinDuctBar = function() {
   const bar = document.getElementById('ductDrawBar');
@@ -6414,6 +6599,7 @@ window.togglePinDuctBar = function() {
     bar.classList.add('pinned');
     btn.classList.add('pinned');
   }
+  syncDuctHangerPanelPosition();
 };
 
 window.togglePinAnnoBar = function() {
@@ -6589,11 +6775,22 @@ window.editFittingCost = function(id) {
   lh = lh != null ? lh : 0;
   var lr = f.laborRate != null ? f.laborRate : 45;
   var laborCost = (lh * lr).toFixed(2);
-  var total = (mc + lh * lr).toFixed(2);
+  var ins = getFittingInsulationSummary(f);
+  var insTotal = ins ? ins.totalCost : 0;
+  var total = (mc + lh * lr + insTotal).toFixed(2);
   var h = '<div class="meas-edit-inline" id="fc-edit-' + id + '" style="font-size:11px">';
-  h += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Material</span><span style="color:#00ff88">$' + mc.toFixed(2) + '</span></div>';
-  h += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Labor</span><span style="color:#ffaa00">' + lh + 'h \u00d7 $' + lr + '/hr = $' + laborCost + '</span></div>';
-  h += '<div style="display:flex;justify-content:space-between;padding:4px 0 0;border-top:1px solid #0f3460;font-weight:600"><span style="color:#e0e0e0">Total</span><span style="color:#e0e0e0">$' + total + '</span></div>';
+  h += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Fitting material</span><span style="color:#00ff88">$' + mc.toFixed(2) + '</span></div>';
+  h += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Fitting labor</span><span style="color:#ffaa00">' + lh + 'h \u00d7 $' + lr + '/hr = $' + laborCost + '</span></div>';
+  if (ins) {
+    h += '<div style="margin-top:6px;padding:6px 8px;background:rgba(116,192,252,0.1);border-left:3px solid #74c0fc;border-radius:4px">';
+    h += '<div style="color:#74c0fc;font-weight:700;font-size:11px">Insulation add-on (' + ins.thicknessIn + '")</div>';
+    h += '<div style="display:flex;justify-content:space-between;padding:2px 0;margin-top:4px"><span style="color:#a0a0c0">Wrap</span><span style="color:#00ff88">$' + ins.wrapCost.toFixed(2) + '</span></div>';
+    if (ins.tapeIncluded) h += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Tape (' + ins.seamCount + ' seams)</span><span style="color:#b197fc">$' + ins.tapeCost.toFixed(2) + '</span></div>';
+    h += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Insulation labor</span><span style="color:#ffaa00">$' + ins.laborCost.toFixed(2) + '</span></div>';
+    h += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#74c0fc">' + (ins.surfaceAreaSf || 0).toFixed(1) + ' SF</span><span style="color:#74c0fc;font-weight:600">$' + insTotal.toFixed(2) + '</span></div>';
+    h += '</div>';
+  }
+  h += '<div style="display:flex;justify-content:space-between;padding:4px 0 0;border-top:1px solid #0f3460;font-weight:600;margin-top:4px"><span style="color:#e0e0e0">Total' + (ins ? ' (fitting + insulation)' : '') + '</span><span style="color:#e0e0e0">$' + total + '</span></div>';
   h += '</div>';
   container.insertAdjacentHTML('beforeend', h);
 };
@@ -6707,6 +6904,16 @@ function parseHangerDuctSize(dims) {
   return null;
 }
 
+function isMeasurementLinedForHanger(m) {
+  return !!(m && m.lined) || !!(m && m.duct && parseFloat(m.duct.liner) > 0);
+}
+
+function getMeasurementHangerSizingDims(m) {
+  if (!m || !m.duct) return '';
+  const ext = resolveExternalInsulationForPersistedItem(m.duct.externalInsulation);
+  return getHangerSizingDims(m.duct, isMeasurementLinedForHanger(m), ext);
+}
+
 function calculateStrapLengthEach(hangerKey, size, heightFt) {
   if (hangerKey !== 'hanger-strap') return 0;
   const defaults = getStrapDefaults();
@@ -6751,11 +6958,233 @@ function formatHangerHeightLabel(hangerKey) {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function findAutoHangerRuleForMeasurement(m) {
+function getDuctDrawHangerOptionKeys() {
+  const configured = HANGER_DEFAULTS.takeoffDefaults && HANGER_DEFAULTS.takeoffDefaults.ductDrawHangerKeys;
+  if (Array.isArray(configured) && configured.length) return configured.slice();
+  return ['hanger-strap', 'hanger-trapeze', 'hanger-threaded-rod', 'hanger-spiral-wire', 'hanger-clevis', 'hanger-ring-band'];
+}
+
+function getDefaultDuctDrawHangerKey() {
+  return (HANGER_DEFAULTS.takeoffDefaults && HANGER_DEFAULTS.takeoffDefaults.defaultHangerKey) || 'hanger-strap';
+}
+
+function resetDuctDrawHangerSelection() {
+  ductDrawHangerKey = getDefaultDuctDrawHangerKey();
+  ductDrawHangerHeightFt = getHangerDefaultHeight(ductDrawHangerKey);
+  syncDuctHangerHeightUi();
+  syncDuctHangerToggleButton();
+}
+
+function getDuctDrawHangerHeightFt() {
+  const el = document.getElementById('ddHangerHeight');
+  const val = el ? parseFloat(el.value) : NaN;
+  if (Number.isFinite(val) && val > 0) return val;
+  return ductDrawHangerHeightFt > 0 ? ductDrawHangerHeightFt : getHangerDefaultHeight(getSelectedDuctDrawHangerKey());
+}
+
+function syncDuctHangerHeightUi() {
+  const row = document.getElementById('dhpHeightRow');
+  const input = document.getElementById('ddHangerHeight');
+  const activeKey = hangerPickerEditMeasId != null
+    ? (findMeasurement(hangerPickerEditMeasId)?.hangerKey || getDefaultDuctDrawHangerKey())
+    : getSelectedDuctDrawHangerKey();
+  const show = isHeightEditableHanger(activeKey);
+  if (row) row.classList.toggle('show', show);
+  if (input && show) {
+    const height = hangerPickerEditMeasId != null
+      ? (findMeasurement(hangerPickerEditMeasId)?.hangerHeightFt ?? getHangerDefaultHeight(activeKey))
+      : getDuctDrawHangerHeightFt();
+    input.value = String(height);
+  }
+}
+
+window.onDuctHangerHeightChanged = function() {
+  const val = getDuctDrawHangerHeightFt();
+  ductDrawHangerHeightFt = val;
+  if (hangerPickerEditMeasId != null) {
+    const m = findMeasurement(hangerPickerEditMeasId);
+    if (m) {
+      m.hangerHeightFt = val;
+      drawMeasureOverlay();
+      updatePanel();
+      scheduleSave();
+    }
+    return;
+  }
+  drawMeasureOverlay();
+};
+
+function getSelectedDuctDrawHangerKey() {
+  return ductDrawHangerKey || getDefaultDuctDrawHangerKey();
+}
+
+function getDefaultHangerSpacingFt(hangerKey, shape) {
+  for (const rule of (HANGER_DEFAULTS.autoRules || [])) {
+    if (rule.hangerKey !== hangerKey || !rule.spacingFt) continue;
+    const shapes = (rule.appliesTo && rule.appliesTo.shape) || [];
+    if (!shapes.length || shapes.includes(shape)) return rule.spacingFt;
+  }
+  return 10;
+}
+
+function getHangerCardDescription(hangerKey) {
+  const def = HANGER_DEFAULTS.types && HANGER_DEFAULTS.types[hangerKey];
+  return (def && def.description) ? def.description : '';
+}
+
+function getHangerCardIconSvg(hangerKey) {
+  const family = (HANGER_DEFAULTS.types && HANGER_DEFAULTS.types[hangerKey] && HANGER_DEFAULTS.types[hangerKey].family) || '';
+  if (hangerKey === 'hanger-spiral-wire' || family === 'wire') {
+    return '<svg width="54" height="28" viewBox="0 0 54 28" aria-hidden="true"><path d="M27 4v8M27 12l-8 10M27 12l8 10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="27" cy="4" r="2.5" fill="currentColor"/></svg>';
+  }
+  if (hangerKey === 'hanger-trapeze' || family === 'trapeze') {
+    return '<svg width="54" height="28" viewBox="0 0 54 28" aria-hidden="true"><path d="M12 4v8M42 4v8M10 12h34" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M18 12h18v8H18z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>';
+  }
+  if (hangerKey === 'hanger-threaded-rod' || family === 'rod') {
+    return '<svg width="54" height="28" viewBox="0 0 54 28" aria-hidden="true"><path d="M27 4v18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16 22h22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  }
+  if (hangerKey === 'hanger-clevis' || family === 'clevis') {
+    return '<svg width="54" height="28" viewBox="0 0 54 28" aria-hidden="true"><path d="M27 4v8" stroke="currentColor" stroke-width="2"/><path d="M18 12a9 9 0 0 0 18 0" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+  }
+  if (hangerKey === 'hanger-ring-band' || family === 'ring') {
+    return '<svg width="54" height="28" viewBox="0 0 54 28" aria-hidden="true"><path d="M27 4v6" stroke="currentColor" stroke-width="2"/><ellipse cx="27" cy="17" rx="12" ry="5" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+  }
+  return '<svg width="54" height="28" viewBox="0 0 54 28" aria-hidden="true"><path d="M20 4v8M34 4v8" stroke="currentColor" stroke-width="2"/><path d="M14 12h26" stroke="currentColor" stroke-width="2"/><path d="M18 12v8M36 12v8" stroke="currentColor" stroke-width="1.5"/></svg>';
+}
+
+function syncDuctHangerToggleButton() {
+  const btn = document.getElementById('ddHangerToggle');
+  if (!btn) return;
+  const key = getSelectedDuctDrawHangerKey();
+  const short = getHangerLabel(key).replace(' Hanger', '').replace('Spiral Hanging Wire', 'Wire');
+  btn.textContent = '⛓ ' + short;
+  btn.classList.toggle('open', !!ductHangerPanelOpen);
+}
+
+function syncDuctHangerPanelPosition() {
+  const bar = document.getElementById('ductDrawBar');
+  const panel = document.getElementById('ductHangerPanel');
+  if (!bar || !panel || !panel.classList.contains('active') || panel.classList.contains('pinned')) return;
+  const barRect = bar.getBoundingClientRect();
+  const parent = panel.offsetParent || document.body;
+  const parentRect = parent.getBoundingClientRect();
+  panel.style.left = (barRect.left - parentRect.left + barRect.width / 2) + 'px';
+  panel.style.top = (barRect.bottom - parentRect.top + 8) + 'px';
+  panel.style.transform = 'translateX(-50%)';
+}
+
+function setDuctHangerPanelOpen(open) {
+  ductHangerPanelOpen = !!open;
+  const panel = document.getElementById('ductHangerPanel');
+  if (!panel) return;
+  panel.classList.toggle('active', ductHangerPanelOpen && (ductDrawMode || hangerPickerEditMeasId != null));
+  syncDuctHangerToggleButton();
+  if (panel.classList.contains('active')) {
+    renderDuctHangerPanel();
+    syncDuctHangerHeightUi();
+    requestAnimationFrame(syncDuctHangerPanelPosition);
+  }
+}
+
+window.toggleDuctHangerPanel = function() {
+  if (!ductDrawMode && hangerPickerEditMeasId == null) return;
+  setDuctHangerPanelOpen(!ductHangerPanelOpen);
+};
+
+window.togglePinDuctHangerPanel = function() {
+  const panel = document.getElementById('ductHangerPanel');
+  const btn = document.getElementById('dhpPinBtn');
+  if (!panel || !btn) return;
+  if (panel.classList.contains('pinned')) {
+    panel.style.left = '';
+    panel.style.top = '';
+    panel.style.transform = '';
+    panel.classList.remove('pinned');
+    btn.classList.remove('pinned');
+    syncDuctHangerPanelPosition();
+  } else {
+    const rect = panel.getBoundingClientRect();
+    const parentRect = panel.offsetParent ? panel.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
+    panel.style.left = (rect.left - parentRect.left) + 'px';
+    panel.style.top = (rect.top - parentRect.top) + 'px';
+    panel.style.transform = 'none';
+    panel.classList.add('pinned');
+    btn.classList.add('pinned');
+  }
+};
+
+function applyDuctHangerSelection(hangerKey) {
+  if (!hangerKey) return;
+  if (hangerPickerEditMeasId != null) {
+    const m = findMeasurement(hangerPickerEditMeasId);
+    if (m && m.duct) {
+      const shape = m.duct.type === 'flex' ? 'flex' : (m.duct.type || 'round');
+      m.hangerKey = hangerKey;
+      m.hangerSpacingFt = getDefaultHangerSpacingFt(hangerKey, shape);
+      if (isHeightEditableHanger(hangerKey)) m.hangerHeightFt = getDuctDrawHangerHeightFt();
+      selectedMeasId = m.id;
+      selectedHangerMeasId = m.id;
+      drawMeasureOverlay();
+      updatePanel();
+      scheduleSave();
+      showToast('Hangers: ' + getHangerLabel(hangerKey));
+    }
+    hangerPickerEditMeasId = null;
+    setDuctHangerPanelOpen(false);
+    return;
+  }
+  ductDrawHangerKey = hangerKey;
+  syncDuctHangerToggleButton();
+  syncDuctHangerHeightUi();
+  renderDuctHangerPanel();
+  showToast('New runs: ' + getHangerLabel(hangerKey));
+}
+
+function renderDuctHangerPanel() {
+  const grid = document.getElementById('dhpGrid');
+  const foot = document.querySelector('#ductHangerPanel .dhp-foot');
+  if (!grid) return;
+  const activeKey = hangerPickerEditMeasId != null
+    ? (findMeasurement(hangerPickerEditMeasId)?.hangerKey || getDefaultDuctDrawHangerKey())
+    : getSelectedDuctDrawHangerKey();
+  const shape = hangerPickerEditMeasId != null
+    ? ((findMeasurement(hangerPickerEditMeasId)?.duct?.type === 'flex') ? 'flex' : (findMeasurement(hangerPickerEditMeasId)?.duct?.type || 'round'))
+    : ((document.getElementById('ddType')?.value === 'flex') ? 'flex' : (document.getElementById('ddType')?.value || 'round'));
+  grid.innerHTML = getDuctDrawHangerOptionKeys().map((key) => {
+    const spacing = getDefaultHangerSpacingFt(key, shape);
+    const selected = key === activeKey ? ' selected' : '';
+    const desc = getHangerCardDescription(key);
+    return `<button type="button" class="dhp-card${selected}" data-hanger-key="${escapeHtml(key)}" onclick="event.stopPropagation();applyDuctHangerSelection('${escapeHtml(key)}')">
+      <span class="dhp-card-badge">${spacing} ft</span>
+      <div class="dhp-card-icon">${getHangerCardIconSvg(key)}</div>
+      <div class="dhp-card-label">${escapeHtml(getHangerLabel(key))}</div>
+      <div class="dhp-card-meta">${escapeHtml(desc)}</div>
+    </button>`;
+  }).join('');
+  if (foot) {
+    foot.innerHTML = hangerPickerEditMeasId != null
+      ? 'Choose a support type for the <strong>selected duct run</strong>.'
+      : 'Default is <strong>strap</strong> (galvanized roll stock). Pick a different support before drawing heavier mains.';
+  }
+  syncDuctHangerHeightUi();
+}
+
+window.editMeasurementHangerType = function(measId) {
+  const m = findMeasurement(measId);
+  if (!m || !m.duct) return;
+  hangerPickerEditMeasId = measId;
+  selectedMeasId = measId;
+  selectedHangerMeasId = measId;
+  setDuctHangerPanelOpen(true);
+  drawMeasureOverlay();
+  updatePanel();
+};
+
+function findAutoHangerRuleFromDefaults(m) {
   if (!m || !m.duct) return null;
   const isFlex = m.duct.type === 'flex';
   const shape = isFlex ? 'flex' : (m.duct.type || 'round');
-  const dims = parseHangerDuctSize(getHangerSizingDims(m.duct, m.lined || (m.duct.liner > 0)));
+  const dims = parseHangerDuctSize(getMeasurementHangerSizingDims(m));
   for (const rule of (HANGER_DEFAULTS.autoRules || [])) {
     const applies = rule.appliesTo || {};
     const shapes = applies.shape || [];
@@ -6769,13 +7198,28 @@ function findAutoHangerRuleForMeasurement(m) {
   return null;
 }
 
+function findAutoHangerRuleForMeasurement(m) {
+  if (!m || !m.duct) return null;
+  const isFlex = m.duct.type === 'flex';
+  const shape = isFlex ? 'flex' : (m.duct.type || 'round');
+  if (m.hangerKey) {
+    return {
+      id: 'user-selected',
+      hangerKey: m.hangerKey,
+      spacingFt: m.hangerSpacingFt != null ? m.hangerSpacingFt : getDefaultHangerSpacingFt(m.hangerKey, shape),
+      minCount: 1,
+    };
+  }
+  return findAutoHangerRuleFromDefaults(m);
+}
+
 function getAutoHangerPreview(m) {
   const rule = findAutoHangerRuleForMeasurement(m);
   if (!rule || !rule.hangerKey || !rule.spacingFt) return null;
   const lenFt = m.distance ? (m.distance.value || 0) : 0;
   const qty = Math.max(rule.minCount || 1, Math.ceil(lenFt / rule.spacingFt));
   const heightFt = m.hangerHeightFt != null ? m.hangerHeightFt : getHangerDefaultHeight(rule.hangerKey);
-  const strapEach = calculateStrapLengthEach(rule.hangerKey, getHangerSizingDims(m.duct, m.lined || (m.duct.liner > 0)), heightFt);
+  const strapEach = calculateStrapLengthEach(rule.hangerKey, getMeasurementHangerSizingDims(m), heightFt);
   const wireEach = calculateSpiralWireLengthEach(rule.hangerKey, heightFt);
   return { rule, qty, heightFt, strapEach, strapTotal: strapEach * qty, wireEach, wireTotal: wireEach * qty };
 }
@@ -6945,8 +7389,8 @@ window.editHangerCost = function(id) {
   var wireEach = calculateSpiralWireLengthEach(h.hangerKey, h.hangingHeightFt);
   var matQty = unit === 'LF' ? strapEach * qty : qty;
   var materialText;
-  var bd = HANGER_DEFAULTS.labor && HANGER_DEFAULTS.labor[h.hangerKey] ? HANGER_DEFAULTS.labor[h.hangerKey] : {};
-  var hrsEa = h.laborHrs != null ? h.laborHrs : Object.values(bd).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+  var laborUnit = getHangerLaborUnitForUi(h.hangerKey);
+  var totalHrs = calcHangerLaborHours(h, strapEach);
   var lr = h.laborRate != null ? h.laborRate : 45;
   var totalMat = matRate * matQty;
   if (h.hangerKey === 'hanger-spiral-wire') {
@@ -6959,10 +7403,9 @@ window.editHangerCost = function(id) {
   } else {
     materialText = (unit === 'LF' ? matQty.toFixed(1) + ' LF × $' + matRate.toFixed(2) : qty + ' EA × $' + matRate.toFixed(2)) + ' = $' + totalMat.toFixed(2);
   }
-  var totalHrs = hrsEa * qty;
   var htm = '<div class="meas-edit-inline" id="hc-edit-' + id + '" style="font-size:11px">';
   htm += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Material</span><span style="color:#00ff88">' + materialText + '</span></div>';
-  htm += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Labor</span><span style="color:#ffaa00">' + totalHrs.toFixed(2) + ' hrs</span></div>';
+  htm += '<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:#a0a0c0">Labor</span><span style="color:#ffaa00">' + totalHrs.toFixed(2) + ' hrs' + (h.hangerKey === 'hanger-strap' && laborUnit === 'LF' ? ' (' + matQty.toFixed(1) + ' LF strap)' : '') + '</span></div>';
   htm += '<div style="display:flex;justify-content:space-between;padding:4px 0 0;border-top:1px solid #0f3460;font-weight:600"><span style="color:#e0e0e0">Total</span><span style="color:#e0e0e0">$' + (totalMat + totalHrs * lr).toFixed(2) + '</span></div>';
   htm += '</div>';
   container.insertAdjacentHTML('beforeend', htm);
@@ -7223,20 +7666,80 @@ function getMeasurementLaborSummary(m) {
       const dia = parseInt(m.duct.dims);
       const sizeKey = dia ? 'duct-spiral-' + dia : null;
       if (sizeKey) lhFt = getTotalLaborHrs(sizeKey);
-    } else {
-      const rectDs = dShape === 'rect' ? resolveRectDuctDimensionSet(m.duct, m.lined || (m.duct.liner > 0)) : null;
-      if (rectDs && rectDs.hasLiner) {
-        lhFt = getTotalLaborHrs('duct-rect-' + rectDs.trueStr);
-        if (!lhFt) lhFt = getTotalLaborHrs('duct-rect');
-      } else {
-        lhFt = getTotalLaborHrs('duct-' + dShape);
+    } else if (dShape === 'rect') {
+      const rectDs = resolveRectDuctDimensionSet(m.duct, m.lined || (m.duct.liner > 0));
+      if (rectDs) {
+        const perimKey = getRectDuctPerimeterLaborKey(2 * (rectDs.internal.W + rectDs.internal.H));
+        lhFt = getTotalLaborHrs(perimKey);
       }
+      if (!lhFt) lhFt = getTotalLaborHrs('duct-rect-' + (rectDs ? rectDs.trueStr : m.duct.dims));
+      if (!lhFt) lhFt = getTotalLaborHrs('duct-rect');
+    } else {
+      lhFt = getTotalLaborHrs('duct-' + dShape);
     }
   }
   const rate = m.laborRate != null ? m.laborRate : ((getProjectRateTable() || {}).laborRatePerHr || 45);
   let hrs = (lhFt || 0) * lenFt;
   if (m._overrides && m._overrides.laborHrs != null) hrs = m._overrides.laborHrs;
   return { hrs, cost: hrs * rate };
+}
+
+function getFittingInsulationSummary(f) {
+  const ext = resolveExternalInsulationForPersistedItem(f.externalInsulation);
+  if (!ext.enabled) return null;
+  const shape = getFittingShape(f);
+  const isRound = shape === 'round' || shape === 'spiral';
+  if (shape !== 'rect' && shape !== 'oval' && !isRound) return null;
+  const prefix = isRound ? (f.roundType || 'spiral') : shape;
+  const baseKey = f.type === 'rectTap' ? 'rectTap' : prefix + '-' + f.type;
+  if (!isRound && !RECT_FITTING_SA[baseKey]) return null;
+  const fitLinerIn = parseFloat(f.linerThicknessIn || f.liner) || 0;
+  const plenumLenOnly = f.type === 'plenum';
+  const fitDimSet = (shape === 'rect' || shape === 'oval') && f.sizeA
+    ? resolveRectFittingDimensionSetFromSizes(
+        f.sizeA,
+        plenumLenOnly ? '' : f.sizeB,
+        fitLinerIn,
+        f.lined || fitLinerIn > 0,
+      )
+    : null;
+  const basis = resolveFittingInsulationBasis(f, {
+    shape: isRound && (f.roundType || 'spiral') === 'spiral' ? 'spiral' : shape,
+    baseKey,
+    fitDimSet,
+    externalInsulation: ext,
+  });
+  if (!basis) return null;
+  const bundle = calculateInsulationBundleForItem(
+    { kind: 'fitting', shape: basis.shape, sizeA: basis.sizeA, sizeB: basis.sizeB },
+    INSULATION_DEFAULTS,
+    {
+      priceBookCache: priceBookCache,
+      externalInsulation: ext,
+      surfaceAreaSf: basis.surfaceAreaSf,
+      perimeterFt: basis.perimeterFt,
+      shape: basis.shape,
+    },
+  );
+  if (!bundle) return null;
+  const pbKey = bundle.priceBookLaborKey || getInsulationPriceBookLaborKey(INSULATION_DEFAULTS);
+  const laborPerSf = getTotalLaborHrs(pbKey);
+  const laborHrs = laborPerSf * (bundle.surfaceAreaSf || 0);
+  const rate = f.laborRate != null ? f.laborRate : ((getProjectRateTable() || {}).laborRatePerHr || 45);
+  const laborCost = laborHrs * rate;
+  return {
+    thicknessIn: bundle.thicknessIn,
+    surfaceAreaSf: bundle.surfaceAreaSf,
+    wrapCost: bundle.wrap.materialCost,
+    tapeCost: bundle.tapeIncluded && bundle.tape ? bundle.tape.materialCost : 0,
+    materialCost: bundle.totalMaterialCost,
+    laborHrs,
+    laborCost,
+    totalCost: bundle.totalMaterialCost + laborCost,
+    tapeIncluded: bundle.tapeIncluded,
+    seamCount: bundle.tape && bundle.tape.seamCount,
+    tapeLf: bundle.tape && bundle.tape.basisQty,
+  };
 }
 
 function getFittingLaborSummary(f) {
@@ -7258,12 +7761,10 @@ function getFittingLaborSummary(f) {
 }
 
 function getManualHangerLaborSummary(h) {
-  const qty = h.quantity || 1;
-  const bd = HANGER_DEFAULTS.labor && HANGER_DEFAULTS.labor[h.hangerKey] ? HANGER_DEFAULTS.labor[h.hangerKey] : {};
-  let hrsEa = h.laborHrs != null ? h.laborHrs : Object.values(bd).reduce((s, v) => s + (parseFloat(v) || 0), 0);
-  if (h._overrides && h._overrides.laborHrs != null) hrsEa = h._overrides.laborHrs;
+  const height = isHeightEditableHanger(h.hangerKey) ? (h.hangingHeightFt != null ? h.hangingHeightFt : getHangerDefaultHeight(h.hangerKey)) : null;
+  const strapEach = h.hangerKey === 'hanger-strap' ? calculateStrapLengthEach(h.hangerKey, h.size, height) : 0;
+  const hrs = calcHangerLaborHours(h, strapEach);
   const rate = h.laborRate != null ? h.laborRate : ((getProjectRateTable() || {}).laborRatePerHr || 45);
-  const hrs = (hrsEa || 0) * qty;
   return { hrs, cost: hrs * rate };
 }
 
@@ -7360,7 +7861,7 @@ function updatePanel() {
       const hangerDetail = hangerPreview
         ? (hangerPreview.wireTotal ? ` • wire drop ${hangerPreview.heightFt} ft • wire ${hangerPreview.wireTotal.toFixed(1)} LF` : ` • height ${hangerPreview.heightFt} ft${hangerPreview.strapTotal ? ' • strap ' + hangerPreview.strapTotal.toFixed(1) + ' LF' : ''}`)
         : '';
-      const hangerInfo = hangerPreview ? `<div class="meas-duct" style="color:#ffaa00;cursor:pointer" onclick="event.stopPropagation();editMeasurementHangerHeight(${m.id})" title="Click to edit hanger height/drop">Hangers: ${hangerPreview.qty}× ${escapeHtml(getHangerLabel(hangerPreview.rule.hangerKey))} @ ${hangerPreview.rule.spacingFt} ft${hangerDetail}</div>` : '';
+      const hangerInfo = hangerPreview ? `<div class="meas-duct" style="color:#ffaa00;cursor:pointer" onclick="event.stopPropagation();editMeasurementHangerType(${m.id})" title="Click to change hanger type">Hangers: ${hangerPreview.qty}× ${escapeHtml(getHangerLabel(hangerPreview.rule.hangerKey))} @ ${hangerPreview.rule.spacingFt} ft${hangerDetail}</div>` : '';
       // Elevation info + auto fittings
       let elevInfo = '';
       const elevChanges = m.points.filter(p => p.elevation && parseElevChange(p.elevation));
@@ -7420,14 +7921,26 @@ function updatePanel() {
           const fShape = getFittingShape(f);
           const dimView = loadStoredDimensionView(activeProjectId);
           const fitLinerIn = parseFloat(f.linerThicknessIn || f.liner) || 0;
-          const dims = formatFittingSizeDisplay(f.sizeA, f.sizeB, fShape, f.lined || fitLinerIn > 0, fitLinerIn, dimView);
+          const dims = (f.type === 'ductJoint' || (f.autoCoupling && (fShape === 'rect' || fShape === 'oval')))
+            ? getRectJointShellSizeStr(f.sizeA, f.sizeB, fitLinerIn, f.lined || fitLinerIn > 0).replace(/x/gi, '/')
+            : formatFittingSizeDisplay(f.sizeA, f.sizeB, fShape, f.lined || fitLinerIn > 0, fitLinerIn, dimView);
           const linerTag = fitLinerIn > 0 ? ` L${fitLinerIn}"` : '';
           const subtype = fShape === 'round' ? ((f.roundType || 'spiral') === 'spiral' ? ' SPR' : ' SNP') : '';
           const sel = f.id === selectedFittingId ? ' selected' : '';
           const labor = getFittingLaborSummary(f);
+          const fitIns = getFittingInsulationSummary(f);
+          const insTag = (f.externalInsulation && f.externalInsulation.enabled)
+            ? ` Ins ${f.externalInsulation.thicknessIn || ''}"`
+            : '';
           const autoLabel = f.autoCoupling ? ' Auto' : '';
           html += `<div class="fitting-item${sel}" id="fi-${f.id}" onclick="selectAnalysisFitting(${f.id})">`;
-          html += `<span>${dims}${linerTag}${subtype}${autoLabel} @ ${f.rotation}°<span class="meas-labor">${formatLaborSummary(labor.hrs, labor.cost)}</span></span>`;
+          html += `<span>${dims}${linerTag}${insTag}${subtype}${autoLabel} @ ${f.rotation}°<span class="meas-labor">${formatLaborSummary(labor.hrs, labor.cost)}</span></span>`;
+          if (fitIns) {
+            html += `<div class="meas-insulation-add" style="margin:4px 0 0 12px;padding:6px 8px;background:rgba(116,192,252,0.12);border-left:3px solid #74c0fc;border-radius:4px;font-size:11px">`;
+            html += `<div style="color:#74c0fc;font-weight:700">+ $${fitIns.totalCost.toFixed(2)} insulation (${fitIns.thicknessIn}")</div>`;
+            html += `<div style="color:#a0a0c0;font-size:10px;margin-top:2px">Wrap $${fitIns.wrapCost.toFixed(2)}${fitIns.tapeIncluded ? ' · Tape $' + fitIns.tapeCost.toFixed(2) + ' (' + fitIns.seamCount + ' seams)' : ''} · Labor $${fitIns.laborCost.toFixed(2)} · ${(fitIns.surfaceAreaSf || 0).toFixed(1)} SF</div>`;
+            html += `</div>`;
+          }
           html += `<button class="meas-edit-btn" onclick="event.stopPropagation();editFittingCost(${f.id})" title="Edit cost">💲</button>`;
           if (!f.autoCoupling) html += `<button class="fi-delete" onclick="event.stopPropagation();deleteFitting(${f.id})" title="Delete">×</button>`;
           html += `</div>`;
@@ -8030,7 +8543,7 @@ function drawCommandRollGhost() {
   if (!command || command.action === 'continue' || command.action === 'exit') return;
   if (command.action === 'fitting') {
     const placement = resolveCommandRollFittingPlacementOpts(command.shape);
-    const ghost = {
+    const ghost = buildFittingPlacementPreview({
       type: command.type,
       x: mousePos.x,
       y: mousePos.y,
@@ -8044,7 +8557,7 @@ function drawCommandRollGhost() {
       linerThicknessIn: placement.linerThicknessIn,
       lined: placement.lined,
       externalInsulation: placement.externalInsulation,
-    };
+    });
     mCtx.save();
     mCtx.globalAlpha = 0.46;
     drawFitting(ghost, false);
@@ -8243,12 +8756,55 @@ function handleFittingClick(e) {
 function getFittingBoundingRadius(f) {
   if (f.type === 'ductJoint') {
     const dims = parseRectDims(f.sizeA);
-    return inchesToPx(dims.w) / 2 + 8;
+    if (dims) {
+      const sz = resolveRectFittingCanvasSizes({ shape: 'rect', sizeA: f.sizeA, sizeB: f.sizeB }, inchesToPx);
+      if (sz.outerW != null && sz.outerH != null) {
+        return Math.hypot(sz.outerW / 2, sz.outerH / 2) + 8;
+      }
+      return inchesToPx(Math.max(dims.w, dims.h)) / 2 + 8;
+    }
+    return 20;
   }
+
+  const shape = getFittingShape(f);
+  if ((shape === 'rect' || shape === 'oval') && String(f.sizeA || '').includes('x')) {
+    const sz = resolveRectFittingCanvasSizes(f, inchesToPx);
+    if (sz.outerW != null && sz.outerH != null) {
+      if (f.type === '90el' || f.type === '45el' || f.type === '22el') {
+        const geom = resolveElbowCanvasGeom(f, sz, rectElbowSweepRadians(f.type), sz.outerD);
+        return elbowCanvasGeomBoundingRadius(geom, 10);
+      }
+      if (f.type === 'sqwing') {
+        const planW = getSquareWingPlanWidthPx(sz, inchesToPx(getSquareWingPlanWidthInches(f, sz.dimSet)));
+        const stub = planW * 0.5;
+        const half = planW / 2;
+        return Math.hypot(half + stub, half + stub) + 10;
+      }
+      if (f.type === 'tapIncreasedArea') {
+        const w = sz.outerW;
+        const h = sz.outerH;
+        const leftX = w * 0.5;
+        const topRightX = w * 0.55;
+        const outletD = Math.min(w * 0.25, h * 0.5);
+        const maxX = Math.max(leftX, topRightX, outletD) + w * 0.35;
+        return Math.hypot(maxX, h * 0.5) + 10;
+      }
+      if (f.type === 'boot' && f.sizeB) {
+        const d2 = sz.outerD2 || sz.outerW * 0.7;
+        return Math.hypot(Math.max(sz.outerW, d2) / 2, Math.max(sz.outerH, d2) / 2) + 8;
+      }
+      return Math.hypot(sz.outerW / 2, sz.outerH / 2) + 10;
+    }
+  }
+
   const D = inchesToPx(parseDimension(f.sizeA));
   if (f.type === 'boot') {
     const D2 = f.sizeB ? inchesToPx(parseDimension(f.sizeB)) : D;
     return Math.sqrt(D * D + D2 * D2) / 2 + 5;
+  }
+  if (f.type === '90el' || f.type === '45el' || f.type === '22el') {
+    const geom = resolveElbowCanvasGeom(f, null, rectElbowSweepRadians(f.type), D);
+    return elbowCanvasGeomBoundingRadius(geom, 10);
   }
   return (D * 1.5 + 10) * 0.75;
 }
@@ -8618,6 +9174,7 @@ window.addStackItemFromPalette = function(stackId) {
     linerThickness: linerIn,
     linerThicknessIn: linerIn,
     lined: linerIn > 0,
+    externalInsulation: getExternalInsulationForNewFitting(),
   };
   if (type === 'flexrun') stackItem.flexColor = _spFlexColor;
   stack.items.push(stackItem);
@@ -8824,15 +9381,7 @@ function drawStackFittingTopView(item, stack, color, selected) {
     mCtx.stroke();
 
     // Turning vanes, seen from above inside the square elbow throat.
-    const vaneCount = 3;
-    for (let i = 1; i <= vaneCount; i++) {
-      const t = i / (vaneCount + 1);
-      const y = -hh + dims.mainH * t;
-      mCtx.beginPath();
-      mCtx.moveTo(hw * 0.15, y);
-      mCtx.quadraticCurveTo(hw + outletLen * 0.22, y, hw + outletLen * 0.48, y * 0.55);
-      mCtx.stroke();
-    }
+    drawSqwingTurningVanesStack(mCtx, dims, TURNING_VANE_DEFAULTS);
   } else if (type === 'boot' || type === 'plenum' || type === 'flex-conn') {
     mCtx.strokeRect(-dims.branchW / 2, -dims.branchH / 2, dims.branchW, dims.branchH);
   }
@@ -8949,16 +9498,26 @@ function drawStack(stack) {
       mCtx.restore();
     } else {
       const fittingColor = isItemSelected ? '#e94560' : isMultiSel ? '#ffd43b' : '#00ff88';
+      const stackFit = {
+        type: item.type,
+        sizeA: item.sizeA,
+        sizeB: item.sizeB,
+        shape: item.shape || (String(item.sizeA || '').includes('x') ? 'rect' : 'round'),
+        roundType: item.roundType,
+        rotation: item.rotation || 0,
+        mirrored: item.mirrored,
+        liner: item.liner != null ? item.liner : (item.linerThicknessIn || 0),
+        linerThicknessIn: item.linerThicknessIn != null ? item.linerThicknessIn : (item.liner || 0),
+        lined: item.lined || (item.liner > 0) || (item.linerThicknessIn > 0),
+        externalInsulation: item.externalInsulation,
+        x: 0,
+        y: 0,
+      };
       mCtx.save();
       mCtx.translate(stack.x, stack.y);
-      mCtx.rotate(((item.rotation || 0) * Math.PI) / 180);
-      if (item.mirrored) mCtx.scale(1, -1);
       mCtx.strokeStyle = fittingColor;
-      mCtx.lineWidth = 2.5;
-      mCtx.lineJoin = 'round';
-      mCtx.lineCap = 'round';
-      mCtx.setLineDash([]);
-      drawStackFittingTopView(item, stack, fittingColor, isItemSelected);
+      mCtx.globalAlpha = hasSelectedItem && !isItemSelected ? 0.3 : 1;
+      drawFitting(stackFit, isItemSelected, isMultiSel);
       mCtx.restore();
     }
 
@@ -9109,6 +9668,9 @@ async function init() {
   await openDB();
   await loadLaborDefaults();
   await loadHangerDefaults();
+  await loadTurningVaneDefaults();
+  resetDuctDrawHangerSelection();
+  ductDrawHangerHeightFt = getHangerDefaultHeight(getDefaultDuctDrawHangerKey());
   await loadConnectorDefaults();
   await loadLinerDefaults();
   await loadInsulationDefaults();

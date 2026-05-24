@@ -26,7 +26,7 @@
     { "value": 1.5, "label": "1.5\"" }
   ],
   "materialCostByKey": {
-    "liner-1": 4.1,
-    "liner-1.5": 4.41
+    "liner-1": 0.728,
+    "liner-1.5": 0.78
   }
 }

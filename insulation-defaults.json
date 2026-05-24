@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "version": "0.3.0",
+    "version": "0.3.1",
     "lastUpdated": "2026-05-18",
     "description": "Externally applied fiberglass duct wrap with optional vapor barrier seam tape.",
     "units": {
@@ -24,10 +24,10 @@
     "description": "When enabled, new duct runs carry external fiberglass wrap and optional seam tape."
   },
   "thicknessOptions": [
+    { "value": 0.5, "label": "0.5\"" },
     { "value": 1, "label": "1\"" },
     { "value": 1.5, "label": "1.5\"" },
-    { "value": 2, "label": "2\"" },
-    { "value": 3, "label": "3\"" }
+    { "value": 2, "label": "2\"" }
   ],
   "products": {
     "fiberglass-duct-wrap-fsk": {
@@ -37,10 +37,10 @@
       "applicationUnit": "SF",
       "materialCost": 1.65,
       "materialCostByThickness": {
-        "1": 1.35,
-        "1-5": 1.65,
-        "2": 1.95,
-        "3": 2.55
+        "0-5": 1.35,
+        "1": 1.65,
+        "1-5": 1.95,
+        "2": 2.55
       },
       "coveragePerUnit": 1,
       "wasteFactor": 1.12,

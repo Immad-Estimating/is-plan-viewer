@@ -138,6 +138,67 @@ function calculateRuleQuantity(rule, product, jointLengthFt, jointCount) {
   return calculateConnectorApplicationBreakdown(rule, product, jointLengthFt, jointCount).totalMaterialQty;
 }
 
+export const CONNECTOR_LABOR_CATEGORY_KEYS = ['rough', 'stocking', 'qc'];
+
+export function getConnectorLaborUnit(product = {}) {
+  if (product.laborUnit) return product.laborUnit;
+  if (product.applicationUnit === 'LF-joint') return 'LF-joint';
+  return product.materialUnit || 'EA';
+}
+
+export function getConnectorLaborRateMap(product = {}) {
+  const labor = product.labor || {};
+  const legacy = toNumber(product.laborHrsPerApplicationUnit, 0);
+  return {
+    rough: labor.rough != null ? toNumber(labor.rough, 0) : legacy,
+    stocking: toNumber(labor.stocking, 0),
+    qc: toNumber(labor.qc, 0),
+  };
+}
+
+export function sumConnectorLaborRateMap(rates = {}) {
+  return CONNECTOR_LABOR_CATEGORY_KEYS.reduce((sum, key) => sum + toNumber(rates[key], 0), 0);
+}
+
+export function getConnectorLaborBasisQty(product = {}, breakdown = {}) {
+  const unit = getConnectorLaborUnit(product);
+  if (unit === 'LF-joint') return toNumber(breakdown.totalJointLengthFt, 0);
+  return toNumber(breakdown.totalMaterialQty, 0);
+}
+
+export function calculateConnectorLaborBreakdown(product = {}, breakdown = {}) {
+  const rates = getConnectorLaborRateMap(product);
+  const basisQty = getConnectorLaborBasisQty(product, breakdown);
+  const catHrs = {};
+  for (const key of CONNECTOR_LABOR_CATEGORY_KEYS) {
+    catHrs[key] = basisQty * toNumber(rates[key], 0);
+  }
+  const totalHrs = sumConnectorLaborRateMap(catHrs);
+  return {
+    catHrs,
+    totalHrs,
+    basisQty,
+    laborUnit: getConnectorLaborUnit(product),
+    rates,
+    hrsPerBasisUnit: sumConnectorLaborRateMap(rates),
+  };
+}
+
+export function formatConnectorLaborUnitLabel(unit) {
+  if (unit === 'LF-joint') return 'h/LF joint';
+  if (unit === 'LF') return 'h/LF';
+  if (unit === 'gal') return 'h/gal';
+  return unit ? `h/${unit}` : 'h';
+}
+
+export function formatConnectorLaborCategorySummary(catHrs = {}, digits = 3) {
+  const parts = [];
+  if (catHrs.rough > 0) parts.push(`R ${catHrs.rough.toFixed(digits)}`);
+  if (catHrs.stocking > 0) parts.push(`SK ${catHrs.stocking.toFixed(digits)}`);
+  if (catHrs.qc > 0) parts.push(`QC ${catHrs.qc.toFixed(digits)}`);
+  return parts.length ? parts.join(' · ') : '—';
+}
+
 export function calculateConnectorApplicationsForItem(item = {}, defaults = CONNECTOR_DEFAULTS, options = {}) {
   const standard = options.standard || getActiveStandard(defaults);
   if (!standard || !Array.isArray(standard.rules)) return [];
@@ -161,7 +222,8 @@ export function calculateConnectorApplicationsForItem(item = {}, defaults = CONN
       const breakdown = calculateConnectorApplicationBreakdown(rule, product, jointLengthFt, jointCount);
       const materialQty = breakdown.totalMaterialQty;
       const materialCost = breakdown.totalMaterialCost;
-      const laborHrs = materialQty * toNumber(product.laborHrsPerApplicationUnit, 0);
+      const laborBreakdown = calculateConnectorLaborBreakdown(product, breakdown);
+      const laborHrs = laborBreakdown.totalHrs;
       return {
         standardKey: options.standardKey || (defaults.takeoffDefaults && defaults.takeoffDefaults.activeStandard) || null,
         standardLabel: standard.label || '',
@@ -183,6 +245,10 @@ export function calculateConnectorApplicationsForItem(item = {}, defaults = CONN
         materialQty,
         materialCost,
         laborHrs,
+        laborCatHrs: laborBreakdown.catHrs,
+        laborBasisQty: laborBreakdown.basisQty,
+        laborUnit: laborBreakdown.laborUnit,
+        laborHrsPerBasisUnit: laborBreakdown.hrsPerBasisUnit,
         qtyPerJoint: breakdown.qtyPerJoint,
         qtyPerJointFt: breakdown.qtyPerJointFt,
         costPerJoint: breakdown.costPerJoint,

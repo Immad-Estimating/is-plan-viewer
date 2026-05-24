@@ -4,8 +4,15 @@ import {
   getConnectorDefaultsSnapshot,
   replaceConnectorDefaultsSection,
   saveConnectorDefaultsOverride,
+  LABOR_DEFAULT_RATE,
 } from './price-defaults.js';
-import { calculateConnectorApplicationBreakdown } from './connector-rules.js';
+import {
+  calculateConnectorApplicationBreakdown,
+  calculateConnectorLaborBreakdown,
+  formatConnectorLaborCategorySummary,
+  formatConnectorLaborUnitLabel,
+  getConnectorLaborRateMap,
+} from './connector-rules.js';
 
 export function installConnectorStandards(ctx = {}) {
   const {
@@ -472,6 +479,34 @@ export function installConnectorStandards(ctx = {}) {
     return renderPane('joints', 'Joint Defaults', 'Standard duct lengths and connection counts by duct type', html + '</div>');
   }
 
+  function renderSealantLaborStrip(snapshot, sampleJointLengthFt) {
+    const products = snapshot.products || {};
+    const sealantKeys = Object.keys(products).filter(k => products[k] && products[k].family === 'sealant');
+    if (!sealantKeys.length) return '';
+    return sealantKeys.map(key => {
+      const product = products[key];
+      const math = calculateConnectorApplicationBreakdown({}, product, sampleJointLengthFt, 1);
+      const labor = calculateConnectorLaborBreakdown(product, math);
+      const rates = getConnectorLaborRateMap(product);
+      const unitLabel = formatConnectorLaborUnitLabel(labor.laborUnit);
+      const catSummary = formatConnectorLaborCategorySummary(labor.catHrs);
+      const laborCost = labor.totalHrs * LABOR_DEFAULT_RATE;
+      return `
+        <details class="cs-labor-master">
+          <summary>🔧 ${escapeHtml(product.label || key)} labor · ${labor.hrsPerBasisUnit.toFixed(3)} ${escapeHtml(unitLabel)} · ${labor.totalHrs.toFixed(3)} h @ ${sampleJointLengthFt.toFixed(2)} LF</summary>
+          <div class="cs-labor-master-body">
+            <div class="cs-labor-row">
+              <label>Rough h/${escapeHtml(labor.laborUnit === 'LF-joint' ? 'LF joint' : labor.laborUnit)}<input type="number" step="0.001" min="0" value="${rates.rough ?? 0}" onchange="updateConnectorProductLabor('${jsString(key)}','rough',this.value)"></label>
+              <label>Stocking h/${escapeHtml(labor.laborUnit === 'LF-joint' ? 'LF joint' : labor.laborUnit)}<input type="number" step="0.001" min="0" value="${rates.stocking ?? 0}" onchange="updateConnectorProductLabor('${jsString(key)}','stocking',this.value)"></label>
+              <label>QC h/${escapeHtml(labor.laborUnit === 'LF-joint' ? 'LF joint' : labor.laborUnit)}<input type="number" step="0.001" min="0" value="${rates.qc ?? 0}" onchange="updateConnectorProductLabor('${jsString(key)}','qc',this.value)"></label>
+            </div>
+            <div class="cs-labor-preview">Sample @ ${sampleJointLengthFt.toFixed(2)} LF joint: <b>${labor.totalHrs.toFixed(3)} h</b> (${escapeHtml(catSummary)}) · ~${formatMoney(laborCost, 2)} labor @ $${LABOR_DEFAULT_RATE}/h. Compiler uses joint LF × these rates for every mastic rule.</div>
+          </div>
+        </details>
+      `;
+    }).join('');
+  }
+
   function renderComponentLibrary(snapshot) {
     const standard = getActiveStandard(snapshot);
     const products = snapshot.products || {};
@@ -488,6 +523,13 @@ export function installConnectorStandards(ctx = {}) {
       const sourceUnit = product.applicationUnit === 'EA'
         ? `1 ${math.materialUnit || 'EA'} every ${rule.spacingFt || 1} LF`
         : `${product.coveragePerUnit || 0} LF per ${product.materialUnit || 'unit'}`;
+      const laborLine = product.family === 'sealant'
+        ? (() => {
+          const labor = calculateConnectorLaborBreakdown(product, math);
+          const catSummary = formatConnectorLaborCategorySummary(labor.catHrs);
+          return `<div><b>Labor (sample)</b><span>${labor.totalHrs.toFixed(3)} h · ${escapeHtml(catSummary)} · edit in mastic labor strip above</span></div>`;
+        })()
+        : '';
       return `
         <div class="cs-rule-card ${checked ? 'active-product' : ''}" style="--cs-accent:${color};border-color:${checked ? color : 'rgba(116,192,252,0.12)'}">
           <div class="cs-rule-top">
@@ -508,6 +550,7 @@ export function installConnectorStandards(ctx = {}) {
             <div><b>Standardized unit</b><span>${escapeHtml(sourceUnit)} · waste ${math.wasteFactor}</span></div>
             <div><b>Per LF applied</b><span>${escapeHtml(qtyPerLf)} · ${formatMoney(math.costPerJointFt)}/LF</span></div>
             <div><b>Sample joint</b><span>${sampleJointLengthFt.toFixed(2)} LF uses ${escapeHtml(qtyPerJoint)} · ${formatMoney(math.costPerJoint)}</span></div>
+            ${laborLine}
           </div>
           <div class="cs-product-fields">
             <label>Cost / ${escapeHtml(product.materialUnit || 'unit')}<input type="number" step="0.01" value="${product.materialCost ?? ''}" onchange="updateConnectorProduct('${jsString(rule.product)}','materialCost',this.value)"></label>
@@ -525,7 +568,7 @@ export function installConnectorStandards(ctx = {}) {
         <label>${lengthLabel}<input type="number" step="0.1" value="${sampleJointLengthFt}" onchange="setConnectorApplicationPreviewLength(this.value)"></label>
         <span>Use this to check how purchase units convert into applied cost per joint before a fitting is placed.</span>
       </div>`;
-    return renderPane('rules', `${SHAPE_LABELS[getPreviewShape()] || getPreviewShape()} Component Library`, 'Enable items to add them to the selected project standard', `${sampleEditor}<div class="cs-card-grid">${cards}</div>`);
+    return renderPane('rules', `${SHAPE_LABELS[getPreviewShape()] || getPreviewShape()} Component Library`, 'Enable items to add them to the selected project standard', `${sampleEditor}${renderSealantLaborStrip(snapshot, sampleJointLengthFt)}<div class="cs-card-grid">${cards}</div>`);
   }
 
   function render() {
@@ -572,6 +615,11 @@ export function installConnectorStandards(ctx = {}) {
 
   window.updateConnectorProduct = function(key, prop, value) {
     saveAndRefresh({ products: { [key]: { [prop]: prop === 'displayColor' ? value : (value === '' ? null : parseFloat(value)) } } });
+  };
+
+  window.updateConnectorProductLabor = function(key, catKey, value) {
+    const n = value === '' ? 0 : parseFloat(value);
+    saveAndRefresh({ products: { [key]: { labor: { [catKey]: Number.isFinite(n) ? n : 0 } } } });
   };
 
   window.updateConnectorJointCount = function(key, value) {

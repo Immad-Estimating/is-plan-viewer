@@ -1,5 +1,16 @@
-import { HANGER_DEFAULTS } from './price-defaults.js';
-import { resolveRectDuctDimensionSet, getCanvasDuctSizeLabel } from './duct-dims.js';
+import { HANGER_DEFAULTS, TURNING_VANE_DEFAULTS } from './price-defaults.js';
+import { drawSqwingTurningVanes } from './sqwing-vane-graphics.js';
+import {
+  resolveRectDuctDimensionSet,
+  getCanvasDuctSizeLabel,
+  resolveRectFittingCanvasSizes,
+  formatRectDims,
+  shouldDrawFittingLinerOnCanvas,
+  getSquareWingPlanWidthPx,
+  getSquareWingPlanWidthInches,
+  resolveRectElbowLinerArcRadii,
+  resolveElbowCanvasGeom,
+} from './duct-dims.js';
 
 export function installTakeoffRenderer(ctx = {}) {
   const {
@@ -720,30 +731,23 @@ export function installTakeoffRenderer(ctx = {}) {
     mCtx.restore();
   }
 
-  function fillElbowInsulation(D, sweep, ins) {
-    const halfW = D / 2;
-    const CLR = D * 1.5;
-    const innerR = CLR - halfW;
-    const outerR = CLR + halfW;
-    const stub = D * 0.5;
-    const cx = 0;
-    const cy = CLR;
-    const arcStart = -Math.PI / 2;
-    const arcEnd = -Math.PI / 2 + sweep;
+  function fillElbowInsulationGeom(geom, ins) {
+    if (!geom) return;
+    const {
+      cx, cy, stubPx, halfPass, innerR, outerR, arcStart, arcEnd, edX, edY,
+    } = geom;
     const eiX = cx + innerR * Math.cos(arcEnd);
     const eiY = cy + innerR * Math.sin(arcEnd);
     const eoX = cx + outerR * Math.cos(arcEnd);
     const eoY = cy + outerR * Math.sin(arcEnd);
-    const edX = -Math.sin(arcEnd);
-    const edY = Math.cos(arcEnd);
     fillFittingInsulationPath(ins, (ctx) => {
-      ctx.moveTo(-stub, -halfW);
-      ctx.lineTo(0, -halfW);
+      ctx.moveTo(-stubPx, -halfPass);
+      ctx.lineTo(0, -halfPass);
       ctx.arc(cx, cy, outerR, arcStart, arcEnd, false);
-      ctx.lineTo(eoX + edX * stub, eoY + edY * stub);
-      ctx.lineTo(eiX + edX * stub, eiY + edY * stub);
+      ctx.lineTo(eoX + edX * stubPx, eoY + edY * stubPx);
+      ctx.lineTo(eiX + edX * stubPx, eiY + edY * stubPx);
       ctx.arc(cx, cy, innerR, arcEnd, arcStart, true);
-      ctx.lineTo(-stub, halfW);
+      ctx.lineTo(-stubPx, halfPass);
     });
   }
 
@@ -846,23 +850,152 @@ export function installTakeoffRenderer(ctx = {}) {
     fillStraightDuctInsulation(len, halfW, ins);
   }
 
-  function fillTapIncreasedAreaInsulation(sizeA, fallbackD, ins) {
-    const parts = String(sizeA || '').toLowerCase().split('x').map(v => parseFloat(v)).filter(Number.isFinite);
-    const w = inchesToPx(parts[0] || parseDimension(sizeA) || fallbackD);
-    const h = inchesToPx(parts[1] || parts[0] || parseDimension(sizeA) || fallbackD);
+  /** Offset segment inward (screen coords, y-down, clockwise shell winding). */
+  function offsetSegmentInward(a, b, inset) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * inset;
+    const ny = (dx / len) * inset;
+    return {
+      p: { x: a.x + nx, y: a.y + ny },
+      d: { x: dx, y: dy },
+    };
+  }
+
+  function intersectOffsetLines(L1, L2) {
+    const x1 = L1.p.x;
+    const y1 = L1.p.y;
+    const x2 = x1 + L1.d.x;
+    const y2 = y1 + L1.d.y;
+    const x3 = L2.p.x;
+    const y3 = L2.p.y;
+    const x4 = x3 + L2.d.x;
+    const y4 = y3 + L2.d.y;
+    const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Math.abs(denom) < 1e-9) return { x: L1.p.x, y: L1.p.y };
+    const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+    return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1) };
+  }
+
+  function pointOnOffsetLineAtY(L, y) {
+    const { p, d } = L;
+    if (Math.abs(d.y) < 1e-9) return { x: p.x, y };
+    const t = (y - p.y) / d.y;
+    return { x: p.x + d.x * t, y };
+  }
+
+  /**
+   * Inset shell vertices; skipOffsetEdges = open ports (no liner band on that edge).
+   * At port corners, inner vertex lies on the adjacent offset line at the outer corner y/x.
+   */
+  function insetTapShellVerts(verts, inset, skipOffsetEdges) {
+    const n = verts.length;
+    const oLines = [];
+    for (let i = 0; i < n; i++) {
+      if (skipOffsetEdges.has(i)) oLines.push(null);
+      else {
+        oLines.push(offsetSegmentInward(verts[i], verts[(i + 1) % n], inset));
+      }
+    }
+    const inner = [];
+    for (let i = 0; i < n; i++) {
+      const prevEdge = (i - 1 + n) % n;
+      const Lprev = oLines[prevEdge];
+      const Lnext = oLines[i];
+      const v = verts[i];
+      if (Lprev && Lnext) {
+        inner.push(intersectOffsetLines(Lprev, Lnext));
+      } else if (Lprev && !Lnext) {
+        inner.push(pointOnOffsetLineAtY(Lprev, v.y));
+      } else if (!Lprev && Lnext) {
+        inner.push(pointOnOffsetLineAtY(Lnext, v.y));
+      } else {
+        inner.push({ x: v.x, y: v.y });
+      }
+    }
+    return inner;
+  }
+
+  /** Plan geometry for increased-area tap (proportions match drawTapIncreasedArea). */
+  function tapIncreasedAreaGeomFromPx(w, h) {
     const leftX = -w * 0.5;
     const topRightX = w * 0.55;
     const throatRightX = w * 0.25;
     const topY = -h * 0.5;
     const shoulderY = -h * 0.18;
     const bottomY = h * 0.5;
+    return {
+      w, h, leftX, topRightX, throatRightX, topY, shoulderY, bottomY,
+      refStart: { x: leftX - w * 0.45, y: topY },
+      refEnd: { x: topRightX + w * 0.35, y: topY },
+      shellVerts: [
+        { x: leftX, y: topY },
+        { x: topRightX, y: topY },
+        { x: throatRightX, y: shoulderY },
+        { x: throatRightX, y: bottomY },
+        { x: leftX, y: bottomY },
+      ],
+      throatLine: [
+        { x: leftX, y: shoulderY },
+        { x: throatRightX, y: shoulderY },
+      ],
+    };
+  }
+
+  function parseTapIncreasedAreaPx(sizeA, fallbackPx) {
+    const parts = String(sizeA || '').toLowerCase().split('x').map(v => parseFloat(v)).filter(Number.isFinite);
+    if (parts.length >= 1 && parts[0] > 0) {
+      const wIn = parts[0];
+      const hIn = parts.length >= 2 && parts[1] > 0 ? parts[1] : wIn;
+      return { wPx: inchesToPx(wIn), hPx: inchesToPx(hIn) };
+    }
+    const dPx = fallbackPx || inchesToPx(parseDimension(sizeA));
+    return { wPx: dPx, hPx: dPx };
+  }
+
+  function strokeTapIncreasedAreaGeom(g, opts = {}) {
+    const { drawRef = true, drawThroat = true } = opts;
+    if (drawRef) {
+      mCtx.beginPath();
+      mCtx.moveTo(g.refStart.x, g.refStart.y);
+      mCtx.lineTo(g.refEnd.x, g.refEnd.y);
+      mCtx.stroke();
+    }
+    const v = g.shellVerts;
+    mCtx.beginPath();
+    mCtx.moveTo(v[0].x, v[0].y);
+    for (let i = 1; i < v.length; i++) mCtx.lineTo(v[i].x, v[i].y);
+    mCtx.closePath();
+    mCtx.stroke();
+    if (drawThroat) {
+      mCtx.beginPath();
+      mCtx.moveTo(g.throatLine[0].x, g.throatLine[0].y);
+      mCtx.lineTo(g.throatLine[1].x, g.throatLine[1].y);
+      mCtx.stroke();
+    }
+  }
+
+  function fillTapIncreasedAreaGeom(g, ins) {
+    const v = g.shellVerts;
     fillFittingInsulationPath(ins, (ctx) => {
-      ctx.moveTo(leftX, topY);
-      ctx.lineTo(topRightX, topY);
-      ctx.lineTo(throatRightX, shoulderY);
-      ctx.lineTo(throatRightX, bottomY);
-      ctx.lineTo(leftX, bottomY);
+      ctx.moveTo(v[0].x, v[0].y);
+      for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
+      ctx.closePath();
     });
+  }
+
+  function fillTapIncreasedAreaInsulation(sizeA, fallbackD, ins, canvasSizes) {
+    let g;
+    if (canvasSizes?.mainTrue) {
+      g = tapIncreasedAreaGeomFromPx(canvasSizes.outerW, canvasSizes.outerH);
+    } else {
+      const parts = String(sizeA || '').toLowerCase().split('x').map(v => parseFloat(v)).filter(Number.isFinite);
+      const w = inchesToPx(parts[0] || parseDimension(sizeA) || fallbackD);
+      const h = inchesToPx(parts[1] || parts[0] || parseDimension(sizeA) || fallbackD);
+      g = tapIncreasedAreaGeomFromPx(w, h);
+    }
+    fillTapIncreasedAreaGeom(g, ins);
   }
 
   function fillWyeInsulation(D, branchD, ins) {
@@ -949,12 +1082,24 @@ export function installTakeoffRenderer(ctx = {}) {
     });
   }
 
-  function fillFittingInsulation(f, D, D2, ins) {
+  /** Insulation fill uses outer shell dims (true WxH when lined); tint only — not wrap thickness. */
+  function fillFittingInsulation(f, D, D2, ins, canvasSizes) {
     if (!ins || !ins.enabled) return;
+    const boxW = canvasSizes?.outerW;
+    const boxH = canvasSizes?.outerH;
+    const tapSizeA = canvasSizes?.mainTrue
+      ? formatRectDims(canvasSizes.mainTrue.W, canvasSizes.mainTrue.H)
+      : f.sizeA;
     switch (f.type) {
-      case '90el': fillElbowInsulation(D, Math.PI / 2, ins); break;
-      case '45el': fillElbowInsulation(D, Math.PI / 4, ins); break;
-      case '22el': fillElbowInsulation(D, Math.PI / 8, ins); break;
+      case '90el':
+        fillElbowInsulationGeom(resolveElbowCanvasGeom(f, canvasSizes, Math.PI / 2, D), ins);
+        break;
+      case '45el':
+        fillElbowInsulationGeom(resolveElbowCanvasGeom(f, canvasSizes, Math.PI / 4, D), ins);
+        break;
+      case '22el':
+        fillElbowInsulationGeom(resolveElbowCanvasGeom(f, canvasSizes, Math.PI / 8, D), ins);
+        break;
       case 'tee': fillTeeInsulation(D, D2, ins); break;
       case 'wye': fillWyeInsulation(D, D2, ins); break;
       case 'lateral': fillLateralInsulation(D, D2, ins); break;
@@ -965,13 +1110,23 @@ export function installTakeoffRenderer(ctx = {}) {
       case 'coupling': fillCouplingInsulation(D, ins); break;
       case 'volume-damper': fillVolumeDamperInsulation(D, ins); break;
       case 'transition': fillTransitionInsulation(D, D2, ins); break;
-      case 'sqwing': fillSquareWingInsulation(D, ins); break;
-      case 'boot': fillBootInsulation(D, D2, ins); break;
-      case 'tapIncreasedArea': fillTapIncreasedAreaInsulation(f.sizeA, D, ins); break;
+      case 'sqwing': {
+        const planW = getSquareWingPlanWidthPx(canvasSizes, D);
+        fillSquareWingInsulation(planW, ins);
+        break;
+      }
+      case 'boot':
+        if (boxW != null && boxH != null) fillBootInsulation(boxW, boxH, ins);
+        else fillBootInsulation(D, D2, ins);
+        break;
+      case 'tapIncreasedArea': fillTapIncreasedAreaInsulation(tapSizeA, D, ins, canvasSizes); break;
       case 'rectTap': fillRectTapInsulation(D, D2, ins); break;
       case 'spin-in': fillSpinInInsulation(D, ins); break;
       case 'flex-conn':
-      case 'plenum': fillBootInsulation(D, D2, ins); break;
+      case 'plenum':
+        if (boxW != null && boxH != null) fillBootInsulation(boxW, boxH, ins);
+        else fillBootInsulation(D, D2, ins);
+        break;
       default: break;
     }
   }
@@ -996,35 +1151,514 @@ export function installTakeoffRenderer(ctx = {}) {
     'hvac_component', 'ductJoint',
   ]);
 
-  // ---- Fitting rendering functions ----
-  
-  function drawFitting(f, isSelected, isMultiSelected) {
-    const D = inchesToPx(parseDimension(f.sizeA));
-    const D2 = f.sizeB ? inchesToPx(parseDimension(f.sizeB)) : D * 0.7;
-    const rot = (f.rotation || 0) * Math.PI / 180;
-    const isRoundFitting = getFittingShape(f) === 'round' && f.type !== 'hvac_component';
-    const isSpiralFitting = isRoundFitting && (f.roundType || 'spiral') === 'spiral';
-  
-    mCtx.save();
-    mCtx.translate(f.x, f.y);
-    mCtx.rotate(rot);
-    if (f.mirrored) mCtx.scale(1, -1);
-    mCtx.strokeStyle = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : '#00ff88';
-    mCtx.lineWidth = 2.5;
-    mCtx.setLineDash([]);
-    mCtx.lineJoin = 'round';
-    mCtx.lineCap = 'round';
+  function tapIncreasedAreaSizeStr(f, canvasSizes, inner) {
+    if (!canvasSizes?.mainInternal || !canvasSizes?.mainTrue) return f.sizeA;
+    const d = inner ? canvasSizes.mainInternal : canvasSizes.mainTrue;
+    return formatRectDims(d.W, d.H);
+  }
 
-    const extIns = getFittingExternalInsulation(f);
-    if (extIns && extIns.enabled && !FITTING_TYPES_WITHOUT_INSULATION_FILL.has(f.type)) {
-      fillFittingInsulation(f, D, D2, extIns);
+  function planBoxDims(canvasSizes, D, D2, inner) {
+    if (canvasSizes?.outerW == null) return { w: D, h: D2 };
+    return inner
+      ? { w: canvasSizes.innerW, h: canvasSizes.innerH }
+      : { w: canvasSizes.outerW, h: canvasSizes.outerH };
+  }
+
+  /** Diagonal hatch in a rectangular liner band (duct-style). */
+  function drawRectLinerHatch(outerW, outerH, innerW, innerH) {
+    const linerPxX = Math.max(0, (outerW - innerW) / 2);
+    const linerPxY = Math.max(0, (outerH - innerH) / 2);
+    if (linerPxX < 1 && linerPxY < 1) return;
+    const hw = outerW / 2;
+    const hh = outerH / 2;
+    const ihw = innerW / 2;
+    const ihh = innerH / 2;
+    mCtx.save();
+    mCtx.lineWidth = 0.8;
+    mCtx.globalAlpha = 0.5;
+
+    function hatchHorizontalBand(x0, x1, yOuter, yInner) {
+      const depth = Math.abs(yInner - yOuter);
+      if (depth < 1) return;
+      const spacing = depth * 2.5;
+      const num = Math.max(1, Math.floor((x1 - x0) / spacing));
+      const slide = depth * 0.7 * (yInner > yOuter ? 1 : -1);
+      for (let h = 0; h <= num; h++) {
+        const t = h / (num + 1);
+        const x = x0 + t * (x1 - x0);
+        mCtx.beginPath();
+        mCtx.moveTo(x, yOuter);
+        mCtx.lineTo(x + slide, yInner);
+        mCtx.stroke();
+      }
     }
-    mCtx.globalAlpha = 1;
-  
+
+    function hatchVerticalBand(y0, y1, xOuter, xInner) {
+      const depth = Math.abs(xInner - xOuter);
+      if (depth < 1) return;
+      const spacing = depth * 2.5;
+      const num = Math.max(1, Math.floor((y1 - y0) / spacing));
+      const slide = depth * 0.7 * (xInner > xOuter ? 1 : -1);
+      for (let h = 0; h <= num; h++) {
+        const t = h / (num + 1);
+        const y = y0 + t * (y1 - y0);
+        mCtx.beginPath();
+        mCtx.moveTo(xOuter, y);
+        mCtx.lineTo(xInner, y + slide);
+        mCtx.stroke();
+      }
+    }
+
+    hatchHorizontalBand(-hw, hw, -hh, -ihh);
+    hatchHorizontalBand(-hw, hw, ihh, hh);
+    hatchVerticalBand(-hh, hh, -hw, -ihw);
+    hatchVerticalBand(-hh, hh, ihw, hw);
+    mCtx.restore();
+  }
+
+  // ---- Fitting liner: wall-parallel inner lines + hatch (ports omit end-cap faces) ----
+
+  function pt(x, y) { return { x, y }; }
+
+  function strokeInnerWall(x1, y1, x2, y2) {
+    mCtx.beginPath();
+    mCtx.moveTo(x1, y1);
+    mCtx.lineTo(x2, y2);
+    mCtx.stroke();
+  }
+
+  function strokeInnerArc(cx, cy, r, a0, a1) {
+    mCtx.beginPath();
+    mCtx.arc(cx, cy, r, a0, a1, false);
+    mCtx.stroke();
+  }
+
+  /** Cross-hatch between two parallel wall runs (matches rect duct liner hatch). */
+  function hatchWallBand(o1, o2, i1, i2, linerPx) {
+    const dx = o2.x - o1.x;
+    const dy = o2.y - o1.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const spacing = linerPx * 2.5;
+    const numH = Math.max(1, Math.floor(len / spacing));
+    for (let h = 0; h <= numH; h++) {
+      const t = h / (numH + 1);
+      const ox = o1.x + dx * t;
+      const oy = o1.y + dy * t;
+      const ix = i1.x + (i2.x - i1.x) * t;
+      const iy = i1.y + (i2.y - i1.y) * t;
+      mCtx.beginPath();
+      mCtx.moveTo(ox, oy);
+      mCtx.lineTo(ix + ux * linerPx * 0.7, iy + uy * linerPx * 0.7);
+      mCtx.stroke();
+    }
+  }
+
+  function hatchArcBand(cx, cy, outerR, innerR, a0, a1, linerPx) {
+    const avgR = (outerR + innerR) / 2;
+    const arcLen = Math.abs(a1 - a0) * avgR;
+    const spacing = linerPx * 2.5;
+    const numH = Math.max(2, Math.floor(arcLen / spacing));
+    for (let h = 0; h <= numH; h++) {
+      const t = h / (numH + 1);
+      const a = a0 + (a1 - a0) * t;
+      const ox = cx + outerR * Math.cos(a);
+      const oy = cy + outerR * Math.sin(a);
+      const ix = cx + innerR * Math.cos(a);
+      const iy = cy + innerR * Math.sin(a);
+      const dx = ix - ox;
+      const dy = iy - oy;
+      const dlen = Math.hypot(dx, dy) || 1;
+      mCtx.beginPath();
+      mCtx.moveTo(ox, oy);
+      mCtx.lineTo(ix + (dx / dlen) * linerPx * 0.7, iy + (dy / dlen) * linerPx * 0.7);
+      mCtx.stroke();
+    }
+  }
+
+  function drawWallPair(o1, o2, i1, i2, linerPx) {
+    mCtx.lineWidth = 1.5;
+    mCtx.globalAlpha = 0.9;
+    strokeInnerWall(i1.x, i1.y, i2.x, i2.y);
+    mCtx.lineWidth = 0.8;
+    mCtx.globalAlpha = 0.5;
+    hatchWallBand(o1, o2, i1, i2, linerPx);
+  }
+
+  /**
+   * SMACNA elbow uses two wall pairs (not one concentric pair):
+   * - Heel (outside of bend): outer arc CLR+ho, inner face CLR+hi
+   * - Throat (inside of bend): outer arc CLR-ho, inner face CLR-hi
+   * Prior bug: hatched heel-outer to throat-inner (opposite duct walls) → broken hatch.
+   */
+  function drawElbowLinerFromArcRadii(arcs, linerPx) {
+    const {
+      cx, cy, stubPx, arcStart, arcEnd, edX, edY, cosE, sinE,
+      ho, hi, heelOuterR, heelInnerR, throatOuterR, throatInnerR,
+    } = arcs;
+
+    drawWallPair(pt(-stubPx, -ho), pt(0, -ho), pt(-stubPx, -hi), pt(0, -hi), linerPx);
+    drawWallPair(pt(-stubPx, ho), pt(0, ho), pt(-stubPx, hi), pt(0, hi), linerPx);
+
+    mCtx.lineWidth = 1.5;
+    mCtx.globalAlpha = 0.9;
+    strokeInnerArc(cx, cy, heelInnerR, arcStart, arcEnd);
+    mCtx.lineWidth = 0.8;
+    mCtx.globalAlpha = 0.5;
+    hatchArcBand(cx, cy, heelOuterR, heelInnerR, arcStart, arcEnd, linerPx);
+
+    mCtx.lineWidth = 1.5;
+    mCtx.globalAlpha = 0.9;
+    strokeInnerArc(cx, cy, throatInnerR, arcStart, arcEnd);
+    mCtx.lineWidth = 0.8;
+    mCtx.globalAlpha = 0.5;
+    hatchArcBand(cx, cy, throatOuterR, throatInnerR, arcStart, arcEnd, linerPx);
+
+    const eoHeel = pt(cx + heelOuterR * cosE, cy + heelOuterR * sinE);
+    const eiHeel = pt(cx + heelInnerR * cosE, cy + heelInnerR * sinE);
+    const eoThroat = pt(cx + throatOuterR * cosE, cy + throatOuterR * sinE);
+    const eiThroat = pt(cx + throatInnerR * cosE, cy + throatInnerR * sinE);
+    drawWallPair(
+      eoHeel, pt(eoHeel.x + edX * stubPx, eoHeel.y + edY * stubPx),
+      eiHeel, pt(eiHeel.x + edX * stubPx, eiHeel.y + edY * stubPx),
+      linerPx,
+    );
+    drawWallPair(
+      eoThroat, pt(eoThroat.x + edX * stubPx, eoThroat.y + edY * stubPx),
+      eiThroat, pt(eiThroat.x + edX * stubPx, eiThroat.y + edY * stubPx),
+      linerPx,
+    );
+  }
+
+  function drawElbowLinerInnerAndHatch(Do, Di, sweep, linerPx) {
+    const ho = Do / 2;
+    const hi = Di / 2;
+    const stub = Do * 0.5;
+    const CLR = Do * 1.5;
+    const arcStart = -Math.PI / 2;
+    const arcEnd = arcStart + sweep;
+    drawElbowLinerFromArcRadii({
+      cx: 0,
+      cy: CLR,
+      stubPx: stub,
+      arcStart,
+      arcEnd,
+      edX: -Math.sin(arcEnd),
+      edY: Math.cos(arcEnd),
+      cosE: Math.cos(arcEnd),
+      sinE: Math.sin(arcEnd),
+      ho,
+      hi,
+      heelOuterR: CLR + ho,
+      heelInnerR: CLR + hi,
+      throatOuterR: CLR - ho,
+      throatInnerR: CLR - hi,
+    }, linerPx);
+  }
+
+  function drawElbowLinerForFitting(f, sz, sweep, linerPx) {
+    const rectArcs = resolveRectElbowLinerArcRadii(sz, sweep);
+    if (rectArcs) {
+      drawElbowLinerFromArcRadii(rectArcs, linerPx);
+      return;
+    }
+    drawElbowLinerInnerAndHatch(sz.outerD, sz.innerD, sweep, linerPx);
+  }
+
+  function drawTeeLinerInnerAndHatch(Do, Di, D2o, D2i, linerPx, linerPxB) {
+    const ho = Do / 2;
+    const hi = Di / 2;
+    const hbo = D2o / 2;
+    const hbi = D2i / 2;
+    const mainLen = Do * 1.5;
+    const branchLen = Do * 1.5;
+
+    drawWallPair(pt(-mainLen, -ho), pt(mainLen, -ho), pt(-mainLen, -hi), pt(mainLen, -hi), linerPx);
+    drawWallPair(pt(-mainLen, ho), pt(-hbo, ho), pt(-mainLen, hi), pt(-hbi, hi), linerPx);
+    drawWallPair(pt(hbo, ho), pt(mainLen, ho), pt(hbi, hi), pt(mainLen, hi), linerPx);
+    drawWallPair(pt(-hbo, ho), pt(-hbo, ho + branchLen), pt(-hbi, hi), pt(-hbi, hi + branchLen), linerPxB);
+    drawWallPair(pt(hbo, ho), pt(hbo, ho + branchLen), pt(hbi, hi), pt(hbi, hi + branchLen), linerPxB);
+  }
+
+  function drawLateralLinerInnerAndHatch(Do, Di, D2o, D2i, linerPx, linerPxB) {
+    const ho = Do / 2;
+    const hi = Di / 2;
+    const hbo = D2o / 2;
+    const hbi = D2i / 2;
+    const mainLen = Do * 1.5;
+    const branchLen = Do * 1.5;
+    const angle = Math.PI / 4;
+    const bx = Math.cos(angle) * branchLen;
+    const by = Math.sin(angle) * branchLen;
+    const perpXo = -Math.sin(angle) * hbo;
+    const perpYo = Math.cos(angle) * hbo;
+    const perpXi = -Math.sin(angle) * hbi;
+    const perpYi = Math.cos(angle) * hbi;
+
+    drawWallPair(pt(-mainLen, -ho), pt(mainLen, -ho), pt(-mainLen, -hi), pt(mainLen, -hi), linerPx);
+    drawWallPair(pt(-mainLen, ho), pt(mainLen, ho), pt(-mainLen, hi), pt(mainLen, hi), linerPx);
+    drawWallPair(
+      pt(perpXo, ho), pt(perpXo + bx, ho + by + perpYo),
+      pt(perpXi, hi), pt(perpXi + bx, hi + by + perpYi),
+      linerPxB,
+    );
+    drawWallPair(
+      pt(-perpXo, ho), pt(-perpXo + bx, ho + by - perpYo),
+      pt(-perpXi, hi), pt(-perpXi + bx, hi + by - perpYi),
+      linerPxB,
+    );
+  }
+
+  function drawWyeLinerInnerAndHatch(Do, Di, D2o, D2i, linerPx, linerPxB) {
+    const ho = Do / 2;
+    const hi = Di / 2;
+    const hbo = D2o / 2;
+    const hbi = D2i / 2;
+    const entryLen = Do * 0.8;
+    const branchLen = Do * 1.5;
+    const angle = Math.PI / 6;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+
+    drawWallPair(pt(-entryLen, -ho), pt(0, -ho), pt(-entryLen, -hi), pt(0, -hi), linerPx);
+    drawWallPair(pt(-entryLen, ho), pt(0, ho), pt(-entryLen, hi), pt(0, hi), linerPx);
+
+    const uOut = pt(cosA * branchLen, -ho - sinA * branchLen);
+    const uIn = pt(cosA * branchLen, -hi - sinA * branchLen);
+    drawWallPair(pt(0, -ho), uOut, pt(0, -hi), uIn, linerPxB);
+    drawWallPair(
+      pt(0, -ho + hbo * 2 * cosA), pt(uOut.x, uOut.y + hbo * 2 * cosA),
+      pt(0, -hi + hbi * 2 * cosA), pt(uIn.x, uIn.y + hbi * 2 * cosA),
+      linerPxB,
+    );
+
+    const lOut = pt(cosA * branchLen, ho + sinA * branchLen);
+    const lIn = pt(cosA * branchLen, hi + sinA * branchLen);
+    drawWallPair(pt(0, ho), lOut, pt(0, hi), lIn, linerPxB);
+    drawWallPair(
+      pt(0, ho - hbo * 2 * cosA), pt(lOut.x, lOut.y - hbo * 2 * cosA),
+      pt(0, hi - hbi * 2 * cosA), pt(lIn.x, lIn.y - hbi * 2 * cosA),
+      linerPxB,
+    );
+  }
+
+  function drawSaddle45yLinerInnerAndHatch(Do, Di, D2o, D2i, linerPx, linerPxB) {
+    const hbo = D2o / 2;
+    const hbi = D2i / 2;
+    const branchLen = D2o * 2.0;
+    const cos45 = Math.cos(Math.PI / 4);
+    const sin45 = Math.sin(Math.PI / 4);
+    const dirX = sin45;
+    const dirY = -cos45;
+    const perpX = cos45;
+    const perpY = sin45;
+    const lSx = -perpX * hbo;
+    const lSy = -perpY * hbo;
+    const rSx = perpX * hbo;
+    const rSy = perpY * hbo;
+    const lEx = lSx + dirX * branchLen;
+    const lEy = lSy + dirY * branchLen;
+    const rEx = rSx + dirX * branchLen;
+    const rEy = rSy + dirY * branchLen;
+    const tL = -lSy / dirY;
+    const lMainX = lSx + tL * dirX;
+    const tR = -rSy / dirY;
+    const rMainX = rSx + tR * dirX;
+    const liSx = -perpX * hbi;
+    const liSy = -perpY * hbi;
+    const riSx = perpX * hbi;
+    const riSy = perpY * hbi;
+    const liEx = liSx + dirX * branchLen;
+    const liEy = liSy + dirY * branchLen;
+    const riEx = riSx + dirX * branchLen;
+    const riEy = riSy + dirY * branchLen;
+    const tLi = -liSy / dirY;
+    const liMainX = liSx + tLi * dirX;
+    const tRi = -riSy / dirY;
+    const riMainX = riSx + tRi * dirX;
+
+    drawWallPair(pt(lMainX, 0), pt(lEx, lEy), pt(liMainX, 0), pt(liEx, liEy), linerPxB);
+    drawWallPair(pt(rMainX, 0), pt(rEx, rEy), pt(riMainX, 0), pt(riEx, riEy), linerPxB);
+  }
+
+  function drawReducerLinerInnerAndHatch(Do, Di, D2o, D2i, eccentric, linerPx, linerPx2) {
+    const ho = Do / 2;
+    const hi = Di / 2;
+    const ho2 = D2o / 2;
+    const hi2 = D2i / 2;
+    const len = Math.abs(Do - D2o) * 1.5 || Do;
+    if (eccentric) {
+      drawWallPair(pt(-len / 2, ho), pt(len / 2, ho), pt(-len / 2, hi), pt(len / 2, hi), linerPx);
+      drawWallPair(
+        pt(-len / 2, -ho), pt(len / 2, ho - ho2 * 2),
+        pt(-len / 2, -hi), pt(len / 2, hi - hi2 * 2),
+        linerPx2,
+      );
+    } else {
+      drawWallPair(
+        pt(-len / 2, -ho), pt(len / 2, -ho2),
+        pt(-len / 2, -hi), pt(len / 2, -hi2),
+        linerPx2,
+      );
+      drawWallPair(
+        pt(-len / 2, ho), pt(len / 2, ho2),
+        pt(-len / 2, hi), pt(len / 2, hi2),
+        linerPx2,
+      );
+    }
+  }
+
+  function drawTransitionLinerInnerAndHatch(Do, Di, D2o, D2i, linerPx, linerPx2) {
+    const ho = Do / 2;
+    const hi = Di / 2;
+    const ho2 = D2o / 2;
+    const hi2 = D2i / 2;
+    const len = Math.max(Do, D2o) * 1.5;
+    drawWallPair(
+      pt(-len / 2, -ho), pt(len / 2, -ho2),
+      pt(-len / 2, -hi), pt(len / 2, -hi2),
+      linerPx2,
+    );
+    drawWallPair(
+      pt(-len / 2, ho), pt(len / 2, ho2),
+      pt(-len / 2, hi), pt(len / 2, hi2),
+      linerPx2,
+    );
+  }
+
+  function drawEndCapLinerInnerAndHatch(Do, Di, linerPx) {
+    const ho = Do / 2;
+    const hi = Di / 2;
+    const depth = Do * 0.25;
+    drawWallPair(pt(0, -ho), pt(depth, -ho), pt(0, -hi), pt(depth, -hi), linerPx);
+    drawWallPair(pt(0, ho), pt(depth, ho), pt(0, hi), pt(depth, hi), linerPx);
+  }
+
+  function drawRectTapLinerInnerAndHatch(Do, Di, D2o, D2i, linerPx, linerPxB) {
+    const bDo = (D2o > 0 && D2o !== Do) ? D2o : Do * 0.7;
+    const bDi = (D2i > 0 && D2i !== Di) ? D2i : Di * 0.7;
+    const gap = bDo * 0.3;
+    const halfBo = bDo / 2;
+    const halfBi = bDi / 2;
+    const xoL = -gap / 2;
+    const xoR = gap / 2;
+    const xiL = xoL + linerPxB;
+    const xiR = xoR - linerPxB;
+    drawWallPair(pt(xoL, -halfBo), pt(xoL, halfBo), pt(xiL, -halfBi), pt(xiL, halfBi), linerPxB);
+    drawWallPair(pt(xoR, -halfBo), pt(xoR, halfBo), pt(xiR, -halfBi), pt(xiR, halfBi), linerPxB);
+  }
+
+  /**
+   * Liner on fabricated walls only. Ports (no hatch / truncated):
+   * - edge 0: top (main duct connection)
+   * - edge 3: bottom (branch outlet)
+   * - edge 4: left (duct cut / throat opening)
+   */
+  function drawTapIncreasedAreaLinerInnerAndHatch(geomOuter, linerPx) {
+    const o = geomOuter.shellVerts;
+    const skipOffset = new Set([0]);
+    const skipHatch = new Set([0, 3, 4]);
+    const i = insetTapShellVerts(o, linerPx, skipOffset);
+
+    if (!skipHatch.has(1)) drawWallPair(o[1], o[2], i[1], i[2], linerPx);
+    if (!skipHatch.has(2)) drawWallPair(o[2], o[3], i[2], i[3], linerPx);
+
+    mCtx.lineWidth = 1.5;
+    mCtx.globalAlpha = 0.9;
+    // Left wall: full inner line inlet → outlet (no hatch on port edge 4)
+    strokeInnerWall(i[4].x, i[4].y, i[0].x, i[0].y);
+    const throatY = geomOuter.shoulderY;
+    mCtx.beginPath();
+    mCtx.moveTo(i[0].x, throatY);
+    mCtx.lineTo(i[2].x, throatY);
+    mCtx.stroke();
+  }
+
+  function drawSquareWingLinerInnerAndHatch(planW, planWi, linerPx) {
+    const ho = planW / 2;
+    const hi = planWi / 2;
+    const stub = planW * 0.5;
+    const stubI = planWi * 0.5;
+    drawWallPair(
+      pt(-ho - stub, -ho), pt(ho, -ho),
+      pt(-hi - stubI, -hi), pt(hi, -hi),
+      linerPx,
+    );
+    drawWallPair(
+      pt(ho, -ho), pt(ho, ho + stub),
+      pt(hi, -hi), pt(hi, hi + stubI),
+      linerPx,
+    );
+    drawWallPair(
+      pt(-ho - stub, ho), pt(-ho, ho),
+      pt(-hi - stubI, hi), pt(-hi, hi),
+      linerPx,
+    );
+    drawWallPair(
+      pt(-ho, ho + stub), pt(-ho, ho),
+      pt(-hi, hi + stubI), pt(-hi, hi),
+      linerPx,
+    );
+  }
+
+  function drawFittingLinerInnerAndHatch(f, sz) {
+    if (!shouldDrawFittingLinerOnCanvas(sz)) return;
+    const lp = sz.linerPx;
+    const lpB = Math.max(0, (sz.outerD2 - sz.innerD2) / 2);
+    const Do = sz.outerD;
+    const Di = sz.innerD;
+    const D2o = sz.outerD2;
+    const D2i = sz.innerD2;
+
+    mCtx.save();
+    mCtx.setLineDash([]);
+
+    if (f.type === 'plenum' || f.type === 'flex-conn' || f.type === 'boot') {
+      const box = planBoxDims(sz, Do, D2o, true);
+      mCtx.lineWidth = 1.5;
+      mCtx.globalAlpha = 0.9;
+      mCtx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
+      mCtx.restore();
+      drawRectLinerHatch(sz.outerW, sz.outerH, sz.innerW, sz.innerH);
+      return;
+    }
+
     switch (f.type) {
-      case '90el': drawElbow(D, Math.PI / 2); break;
-      case '45el': drawElbow(D, Math.PI / 4); break;
-      case '22el': drawElbow(D, Math.PI / 8); break;
+      case '90el': drawElbowLinerForFitting(f, sz, Math.PI / 2, lp); break;
+      case '45el': drawElbowLinerForFitting(f, sz, Math.PI / 4, lp); break;
+      case '22el': drawElbowLinerForFitting(f, sz, Math.PI / 8, lp); break;
+      case 'tee': drawTeeLinerInnerAndHatch(Do, Di, D2o, D2i, lp, lpB); break;
+      case 'lateral': drawLateralLinerInnerAndHatch(Do, Di, D2o, D2i, lp, lpB); break;
+      case 'wye': drawWyeLinerInnerAndHatch(Do, Di, D2o, D2i, lp, lpB); break;
+      case 'saddle45y': drawSaddle45yLinerInnerAndHatch(Do, Di, D2o, D2i, lp, lpB); break;
+      case 'reducer': drawReducerLinerInnerAndHatch(Do, Di, D2o, D2i, false, lp, lpB); break;
+      case 'eccReducer': drawReducerLinerInnerAndHatch(Do, Di, D2o, D2i, true, lp, lpB); break;
+      case 'transition': drawTransitionLinerInnerAndHatch(Do, Di, D2o, D2i, lp, lpB); break;
+      case 'endcap': drawEndCapLinerInnerAndHatch(Do, Di, lp); break;
+      case 'sqwing': {
+        const planW = getSquareWingPlanWidthPx(sz, Do);
+        const planWi = sz.innerW != null ? sz.innerW : Di;
+        drawSquareWingLinerInnerAndHatch(planW, planWi, lp);
+        break;
+      }
+      case 'rectTap': drawRectTapLinerInnerAndHatch(Do, Di, D2o, D2i, lp, lpB); break;
+      case 'tapIncreasedArea': {
+        const g = tapIncreasedAreaGeomFromPx(sz.outerW, sz.outerH);
+        drawTapIncreasedAreaLinerInnerAndHatch(g, lp);
+        break;
+      }
+      default: break;
+    }
+
+    mCtx.restore();
+  }
+
+  function strokeFittingSymbol(f, D, D2, canvasSizes, isSelected, isMultiSelected, inner) {
+    switch (f.type) {
+      case '90el': drawElbowForFitting(f, canvasSizes, D, Math.PI / 2); break;
+      case '45el': drawElbowForFitting(f, canvasSizes, D, Math.PI / 4); break;
+      case '22el': drawElbowForFitting(f, canvasSizes, D, Math.PI / 8); break;
       case 'tee': drawTee(D, D2); break;
       case 'saddle45y': drawSaddle45Y(D, D2); break;
       case 'lateral': drawLateral(D, D2); break;
@@ -1047,7 +1681,8 @@ export function installTakeoffRenderer(ctx = {}) {
       }
       case 'ductJoint': {
         const jointDims = parseRectDimsForJoint(f.sizeA);
-        const spanPx = inchesToPx(jointDims.w);
+        let spanPx = inchesToPx(jointDims.w);
+        if (canvasSizes?.outerW != null) spanPx = canvasSizes.outerW;
         if (f.autoCoupling) {
           mCtx.save();
           mCtx.strokeStyle = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : '#7eb8da';
@@ -1061,20 +1696,75 @@ export function installTakeoffRenderer(ctx = {}) {
       }
       case 'volume-damper': drawVolumeDamper(D); break;
       case 'transition': drawTransition(D, D2); break;
-      case 'sqwing': drawSquareWing(D); break;
+      case 'sqwing': {
+        const planW = getSquareWingPlanWidthPx(canvasSizes, D);
+        const planWi = shouldDrawFittingLinerOnCanvas(canvasSizes) ? canvasSizes.innerW : null;
+        const planWidthIn = getSquareWingPlanWidthInches(f, canvasSizes.dimSet);
+        drawSquareWing(planW, { planWi, planWidthIn });
+        break;
+      }
       case 'rectTap': drawRectTap(D, D2); break;
-      case 'tapIncreasedArea': drawTapIncreasedArea(f.sizeA, D); break;
+      case 'tapIncreasedArea': {
+        if (inner) break;
+        if (canvasSizes?.outerW != null) {
+          strokeTapIncreasedAreaGeom(tapIncreasedAreaGeomFromPx(canvasSizes.outerW, canvasSizes.outerH));
+        } else {
+          const { wPx, hPx } = parseTapIncreasedAreaPx(tapIncreasedAreaSizeStr(f, canvasSizes, inner), D);
+          strokeTapIncreasedAreaGeom(tapIncreasedAreaGeomFromPx(wPx, hPx));
+        }
+        break;
+      }
       case 'spin-in': drawSpinIn(D); break;
-      case 'boot': drawBoot(D, D2); break;
+      case 'boot': {
+        const box = planBoxDims(canvasSizes, D, D2, inner);
+        drawBoot(box.w, box.h);
+        break;
+      }
       case 'flex-conn':
       case 'plenum': {
-        const hw = D / 2;
-        const hh = D2 / 2;
-        mCtx.strokeRect(-hw, -hh, D, D2);
+        const box = planBoxDims(canvasSizes, D, D2, inner);
+        const hw = box.w / 2;
+        const hh = box.h / 2;
+        mCtx.strokeRect(-hw, -hh, box.w, box.h);
         break;
       }
       case 'hvac_component': drawHvacMarker(f); break;
     }
+  }
+
+  // ---- Fitting rendering functions ----
+  
+  function drawFitting(f, isSelected, isMultiSelected) {
+    const canvasSizes = resolveRectFittingCanvasSizes(f, inchesToPx);
+    const D = canvasSizes.outerD;
+    const D2 = canvasSizes.outerD2;
+    const rot = (f.rotation || 0) * Math.PI / 180;
+    const isRoundFitting = getFittingShape(f) === 'round' && f.type !== 'hvac_component';
+    const isSpiralFitting = isRoundFitting && (f.roundType || 'spiral') === 'spiral';
+    const drawLiner = shouldDrawFittingLinerOnCanvas(canvasSizes);
+  
+    mCtx.save();
+    mCtx.translate(f.x, f.y);
+    mCtx.rotate(rot);
+    if (f.mirrored) mCtx.scale(1, -1);
+    mCtx.strokeStyle = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : '#00ff88';
+    mCtx.lineWidth = 2.5;
+    mCtx.setLineDash([]);
+    mCtx.lineJoin = 'round';
+    mCtx.lineCap = 'round';
+
+    const extIns = getFittingExternalInsulation(f);
+    if (extIns && extIns.enabled && !FITTING_TYPES_WITHOUT_INSULATION_FILL.has(f.type)) {
+      fillFittingInsulation(f, D, D2, extIns, canvasSizes);
+    }
+    mCtx.globalAlpha = 1;
+
+    strokeFittingSymbol(f, D, D2, canvasSizes, isSelected, isMultiSelected, false);
+
+    if (drawLiner) {
+      drawFittingLinerInnerAndHatch(f, canvasSizes);
+    }
+
     if (isSpiralFitting) drawSpiralFittingSeams(f.type, D, D2);
   
     mCtx.restore();
@@ -1548,83 +2238,53 @@ export function installTakeoffRenderer(ctx = {}) {
     mCtx.restore();
   }
   
-  function drawElbow(D, sweep) {
-    // SMACNA round elbow: entry from left, turns downward (CW) by sweep angle
-    // CLR = 1.5D, inner throat = CLR - D/2 = D, outer heel = CLR + D/2 = 2D
-    const halfW = D / 2;
-    const CLR = D * 1.5;
-    const innerR = CLR - halfW; // = D
-    const outerR = CLR + halfW; // = 2D
-    const stub = D * 0.5;
-  
-    // Arc center: entry duct comes from left along y=0 centerline.
-    // The turn goes downward, so arc center is BELOW the centerline at (0, CLR).
-    const cx = 0, cy = CLR;
-  
-    // Entry tangent point is where the arc meets the incoming duct.
-    // At the arc center (0, CLR), the point directly above at distance CLR is (0, 0) - the centerline.
-    // Inner wall (top, closer to center) is at y = -halfW → distance from center = CLR - halfW = innerR ✓
-    // Outer wall (bottom, farther from center) is at y = halfW → distance from center = CLR - halfW... no.
-    // Wait: arc center is at (0, CLR). Top wall at y=-halfW: distance = CLR + halfW = outerR.
-    // Bottom wall at y=halfW: distance = CLR - halfW = innerR.
-    // So top wall = outer (heel), bottom wall = inner (throat). That's correct for a downward turn.
-  
-    // Arc angles: entry is at angle -PI/2 (pointing straight up from center).
-    // For a 90° CW turn, sweep to angle 0 (pointing right from center).
-    const arcStart = -Math.PI / 2;
-    const arcEnd = -Math.PI / 2 + sweep;
-  
-    // Entry stub: horizontal duct coming from the left
-    // Top wall (outer/heel)
+  function drawElbowForFitting(f, canvasSizes, D, sweep) {
+    const geom = resolveElbowCanvasGeom(f, canvasSizes, sweep, D);
+    if (geom) drawElbowGeom(geom);
+  }
+
+  function drawElbowGeom(geom) {
+    const {
+      cx, cy, stubPx, halfPass, innerR, outerR, arcStart, arcEnd, edX, edY,
+    } = geom;
+
     mCtx.beginPath();
-    mCtx.moveTo(-stub, -halfW);
-    mCtx.lineTo(0, -halfW);
+    mCtx.moveTo(-stubPx, -halfPass);
+    mCtx.lineTo(0, -halfPass);
     mCtx.stroke();
-    // Bottom wall (inner/throat)
     mCtx.beginPath();
-    mCtx.moveTo(-stub, halfW);
-    mCtx.lineTo(0, halfW);
+    mCtx.moveTo(-stubPx, halfPass);
+    mCtx.lineTo(0, halfPass);
     mCtx.stroke();
-    // Entry end cap
     mCtx.beginPath();
-    mCtx.moveTo(-stub, -halfW);
-    mCtx.lineTo(-stub, halfW);
+    mCtx.moveTo(-stubPx, -halfPass);
+    mCtx.lineTo(-stubPx, halfPass);
     mCtx.stroke();
-  
-    // Inner arc (throat - bottom/inside of turn)
+
     mCtx.beginPath();
     mCtx.arc(cx, cy, innerR, arcStart, arcEnd, false);
     mCtx.stroke();
-  
-    // Outer arc (heel - top/outside of turn)
+
     mCtx.beginPath();
     mCtx.arc(cx, cy, outerR, arcStart, arcEnd, false);
     mCtx.stroke();
-  
-    // Exit: compute where arcs end
+
     const eiX = cx + innerR * Math.cos(arcEnd);
     const eiY = cy + innerR * Math.sin(arcEnd);
     const eoX = cx + outerR * Math.cos(arcEnd);
     const eoY = cy + outerR * Math.sin(arcEnd);
-  
-    // Exit direction: tangent to the arc at exit (perpendicular to radial)
-    const edX = -Math.sin(arcEnd); // tangent direction
-    const edY = Math.cos(arcEnd);
-  
-    // Exit stub walls
+
     mCtx.beginPath();
     mCtx.moveTo(eiX, eiY);
-    mCtx.lineTo(eiX + edX * stub, eiY + edY * stub);
+    mCtx.lineTo(eiX + edX * stubPx, eiY + edY * stubPx);
     mCtx.stroke();
     mCtx.beginPath();
     mCtx.moveTo(eoX, eoY);
-    mCtx.lineTo(eoX + edX * stub, eoY + edY * stub);
+    mCtx.lineTo(eoX + edX * stubPx, eoY + edY * stubPx);
     mCtx.stroke();
-  
-    // Exit end cap
     mCtx.beginPath();
-    mCtx.moveTo(eiX + edX * stub, eiY + edY * stub);
-    mCtx.lineTo(eoX + edX * stub, eoY + edY * stub);
+    mCtx.moveTo(eiX + edX * stubPx, eiY + edY * stubPx);
+    mCtx.lineTo(eoX + edX * stubPx, eoY + edY * stubPx);
     mCtx.stroke();
   }
   
@@ -1698,38 +2358,8 @@ export function installTakeoffRenderer(ctx = {}) {
   }
 
   function drawTapIncreasedArea(sizeA, fallbackD) {
-    // CAD-style increased-area tap: rectangular throat with right-side trapezoid transition.
-    const parts = String(sizeA || '').toLowerCase().split('x').map(v => parseFloat(v)).filter(Number.isFinite);
-    const w = inchesToPx(parts[0] || parseDimension(sizeA) || fallbackD);
-    const h = inchesToPx(parts[1] || parts[0] || parseDimension(sizeA) || fallbackD);
-    const leftX = -w * 0.5;
-    const topRightX = w * 0.55;
-    const throatRightX = w * 0.25;
-    const topY = -h * 0.5;
-    const shoulderY = -h * 0.18;
-    const bottomY = h * 0.5;
-
-    // Top duct/reference line, extended past the fitting like the CAD symbol.
-    mCtx.beginPath();
-    mCtx.moveTo(leftX - w * 0.45, topY);
-    mCtx.lineTo(topRightX + w * 0.35, topY);
-    mCtx.stroke();
-
-    // Rectangular throat and right trapezoid increase. The overall height is the inserted H.
-    mCtx.beginPath();
-    mCtx.moveTo(leftX, topY);
-    mCtx.lineTo(topRightX, topY);
-    mCtx.lineTo(throatRightX, shoulderY);
-    mCtx.lineTo(throatRightX, bottomY);
-    mCtx.lineTo(leftX, bottomY);
-    mCtx.lineTo(leftX, topY);
-    mCtx.stroke();
-
-    // Interior throat line that makes the fitting read as a tap, not a generic polygon.
-    mCtx.beginPath();
-    mCtx.moveTo(leftX, shoulderY);
-    mCtx.lineTo(throatRightX, shoulderY);
-    mCtx.stroke();
+    const { wPx, hPx } = parseTapIncreasedAreaPx(sizeA, fallbackD);
+    strokeTapIncreasedAreaGeom(tapIncreasedAreaGeomFromPx(wPx, hPx));
   }
 
   function drawSpinIn(D) {
@@ -1981,76 +2611,51 @@ export function installTakeoffRenderer(ctx = {}) {
     }
   }
   
-  function drawSquareWing(D) {
+  function drawSquareWing(planW, vaneOpts) {
     // SMACNA Square-Throat (Square Wing) 90° Elbow for rectangular duct.
+    // Plan footprint is W×W (width only); H is section depth, not plan leg length.
     // Entry from left, exit downward. No radius - sharp 90° outer corner.
-    // Inner diagonal with turning vanes.
-    const halfW = D / 2;
-    const stub = D * 0.5;
-  
-    // Outer wall path: entry top → sharp corner → exit right wall
-    // Entry comes from left, top wall at y = -halfW
-    // After the turn, exit goes downward, right wall at x = halfW
-  
+    const halfW = planW / 2;
+    const stub = planW * 0.5;
+
     // Entry stub: horizontal from left
     // Top wall (outer wall through the turn)
     mCtx.beginPath();
     mCtx.moveTo(-halfW - stub, -halfW);
-    mCtx.lineTo(halfW, -halfW);        // top wall runs to the sharp corner
-    mCtx.lineTo(halfW, halfW + stub);   // outer wall turns 90° down
+    mCtx.lineTo(halfW, -halfW);
+    mCtx.lineTo(halfW, halfW + stub);
     mCtx.stroke();
-  
-    // Bottom wall (inner wall through the turn) - diagonal shortcut
+
+    // Bottom wall (inner wall through the turn)
     mCtx.beginPath();
-    mCtx.moveTo(-halfW - stub, halfW);  // entry bottom wall
-    mCtx.lineTo(-halfW, halfW);          // to the inner corner start
+    mCtx.moveTo(-halfW - stub, halfW);
+    mCtx.lineTo(-halfW, halfW);
     mCtx.stroke();
-  
+
     mCtx.beginPath();
-    mCtx.moveTo(-halfW, halfW + stub);  // exit left wall
-    mCtx.lineTo(-halfW, halfW);          // up to inner corner
+    mCtx.moveTo(-halfW, halfW + stub);
+    mCtx.lineTo(-halfW, halfW);
     mCtx.stroke();
-  
-    // Inner diagonal (throat) connecting entry bottom to exit left
-    mCtx.beginPath();
-    mCtx.moveTo(-halfW, halfW);
-    mCtx.lineTo(-halfW, halfW);          // this is the corner point
-    mCtx.stroke();
-    // Actually the inner throat is the diagonal from entry-inner-end to exit-inner-start:
-    // From (-halfW, halfW) [end of entry bottom wall] to (-halfW, halfW) [start of exit left wall]
-    // These are the same point! The inner wall meets at the corner.
-  
-    // Turning vanes: parallel diagonal lines inside the elbow
-    // Vanes run from top-left to bottom-right across the turn
-    // Standard SMACNA: equally spaced vanes between the inner corner and outer corner
-    const numVanes = Math.max(2, Math.round(D / (D * 0.25))); // ~4 vanes
-    for (let v = 1; v <= numVanes; v++) {
-      const t = v / (numVanes + 1);
-      // Vane start: on the entry bottom wall, between (-halfW, halfW) and (halfW*(t), -halfW + ...)
-      // Actually vanes go from the inner diagonal toward the outer corner
-      // They're parallel to the inner diagonal which goes from (-halfW, halfW) to (halfW, -halfW) conceptually
-      // Each vane is at fraction t between inner and outer
-      const vx1 = -halfW + t * (halfW - (-halfW)); // = -halfW + t * D
-      const vy1 = halfW;                             // on the bottom/left inner wall
-      const vx2 = halfW;                              // on the top/right outer wall
-      const vy2 = -halfW + t * (halfW - (-halfW));   // = -halfW + t * D
-      mCtx.beginPath();
-      mCtx.moveTo(vx1, vy1);
-      mCtx.lineTo(vx2, vy2);
-      mCtx.stroke();
-    }
-  
+
     // Entry end cap
     mCtx.beginPath();
     mCtx.moveTo(-halfW - stub, -halfW);
     mCtx.lineTo(-halfW - stub, halfW);
     mCtx.stroke();
-  
+
     // Exit end cap
     mCtx.beginPath();
     mCtx.moveTo(-halfW, halfW + stub);
     mCtx.lineTo(halfW, halfW + stub);
     mCtx.stroke();
+
+    drawSqwingTurningVanes(mCtx, {
+      planW,
+      planWi: vaneOpts?.planWi,
+      planWidthIn: vaneOpts?.planWidthIn,
+      inchesToPx,
+      turningVaneDefaults: TURNING_VANE_DEFAULTS,
+    });
   }
   
   function drawEndCap(D) {
@@ -2237,6 +2842,7 @@ export function installTakeoffRenderer(ctx = {}) {
     drawAutoHangersForMeasurement,
     drawHangerSymbol,
     drawFitting,
-    drawSpiralFittingSeams
+    drawSpiralFittingSeams,
+    resolveRectFittingCanvasSizes,
   };
 }
