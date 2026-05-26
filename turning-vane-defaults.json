@@ -1,8 +1,8 @@
 {
     "_meta": {
-    "version": "1.2.0",
+    "version": "1.3.0",
     "lastUpdated": "2026-05-24",
-    "description": "Square-throat (sqwing) double turning vane assembly. Default vane type is double-2in (double turning vane). Component $/EA and $/LF are material only; shop fabrication is a flat $/EA adder by min-width class."
+    "description": "Square-throat (sqwing) double turning vane assembly. Vane $1.63/EA and rail $2.02/LF; shop adder by min-width class backs out to ~$35 total (vane+rail+shop) at mw12, +$5.50/class for mw24 and mw30."
   },
   "takeoffDefaults": {
     "enabled": true,
@@ -27,24 +27,24 @@
   },
   "pricing": {
     "rect-double-vane": {
-      "materialCost": 5.42,
+      "materialCost": 1.63,
       "materialUnit": "EA",
       "label": "Double Turning Vane"
     },
     "rect-vane-rail": {
-      "materialCostPerLf": 5.02,
+      "materialCostPerLf": 2.02,
       "materialUnit": "LF",
       "label": "Vane Rail"
     }
   },
   "vaneShopDefaults": {
-    "6": 22.95,
-    "8": 32.2,
-    "10": 36.75,
-    "12": 40.9,
-    "16": 36.9,
-    "20": 32.2,
-    "24": 28.73,
-    "30": 22.11
+    "6": 25.85,
+    "8": 22.25,
+    "10": 20.30,
+    "12": 16.70,
+    "16": 11.10,
+    "20": 5.55,
+    "24": 5.50,
+    "30": 5.10
   }
 }

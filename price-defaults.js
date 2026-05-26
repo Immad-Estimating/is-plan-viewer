@@ -383,30 +383,31 @@ export const RECT_REDUCER_SHOP_DEFAULTS = {
 };
 
 // ── Rectangular end cap shop overhead defaults ($/EA by min-width class) ──
-// Anchored at $25 total for 11-12" class (24x12), ±5% per class step
+// Lined total band: ~$17.75 (mw6) → $25.00 (mw30) at 1.5″ liner + shell auto-calc.
 // Total = SA metal + SA liner + shop OH
 export const RECT_ENDCAP_SHOP_DEFAULTS = {
-  6:  18.50,
-  8:  19.75,
-  10: 20.75,
-  12: 21.75,   // anchor ($25 total at 24x12)
-  16: 23.00,
-  20: 24.00,
-  24: 25.00,
-  30: 26.25,
+  6:  17.25,
+  8:  17.60,
+  10: 17.80,
+  12: 18.00,
+  16: 17.00,
+  20: 15.55,
+  24: 13.65,
+  30: 10.25,   // anchor: lined total = $25.00 at 48×30 + 1.5″ liner
 };
 
 // ── Sq-to-round transition shop overhead defaults ($/EA by min-width class) ─
-// From Immad's pricing: Small(<33")=$40, Med(48-96")=$60, Lg(>96")=$80
+// Back-calculated so total = SA metal + 1.5" liner + shop hits per-each ceiling:
+// Small (perim <48") = $40, Med (48-96") = $60, Large (>96") = $80
 export const RECT_TRANSITION_SHOP_DEFAULTS = {
-  6:  37.18,   // Small
-  8:  37.18,   // Small
-  10: 45.42,   // Medium
-  12: 45.42,   // Medium
-  16: 45.42,   // Medium
-  20: 45.13,   // Large
-  24: 45.13,   // Large
-  30: 45.13,   // Large
+  6:  36.01,   // Small  (perim 36")
+  8:  52.92,   // Medium (perim 48")
+  10: 48.93,   // Medium (perim 60")
+  12: 44.05,   // Medium (perim 72")
+  16: 34.07,   // Medium (perim 92")
+  20: 41.71,   // Large  (perim 112")
+  24: 26.95,   // Large  (perim 132")
+  30:  6.61,   // Large  (perim 156")
 };
 
 // ── Rect straight tap (IKO) shop overhead defaults ($/EA by min-width) ───
@@ -426,9 +427,9 @@ export const RECT_TAP_SHOP_DEFAULTS = {
 // ── Rectangular flex connector defaults ($/EA by min-width class) ────
 // Flat vendor/shop pricing ($15–$40 spread; 11–12″ class anchored at $25).
 export const RECT_FLEX_CONN_DEFAULTS = {
-  6:  15.00,
-  8:  18.00,
-  9:  20.00,
+  6:  10.00,
+  8:  15.00,
+  9:  17.50,
   12: 25.00,
   16: 29.00,
   20: 32.00,
@@ -558,8 +559,15 @@ export function calcRectFittingSA(fittingKey, widthIn, heightIn, branchW, branch
   if (fittingKey === 'rect-flex-conn') {
     return fn(W, H);
   }
-  var bW = branchW || W;
-  var bH = branchH || H;
+  var bW, bH;
+  if (fittingKey === 'rect-transition') {
+    var roundDia = Math.min(W, H);
+    bW = branchW || roundDia;
+    bH = branchH || roundDia;
+  } else {
+    bW = branchW || W;
+    bH = branchH || H;
+  }
   return fn(W, H, bW, bH);
 }
 
@@ -718,7 +726,7 @@ export function getLinerMaterialCostPerSF(linerKey, priceBookCache) {
 export async function loadLinerDefaults() {
   if (_linerLoaded) return;
   try {
-    const resp = await fetch('./liner-defaults.json');
+    const resp = await fetch('./liner-defaults.json?v=' + Date.now());
     if (!resp.ok) return;
     const lj = await resp.json();
     LINER_DEFAULTS._meta = lj._meta || {};
@@ -756,7 +764,7 @@ export const LABOR_CATEGORIES = [
   { key: 'qc',          label: 'Quality Ctrl',  short: 'QC', color: '#74c0fc', applies: ['duct','fitting','equipment','accessory','insulation'] },
 ];
 
-export const INSULATION_LABOR_CATEGORY_KEYS = ['rough', 'stocking', 'qc'];
+export const INSULATION_LABOR_CATEGORY_KEYS = ['rough', 'stocking'];
 
 /** Per-LF duct runs: rough, stocking, QC only (no trim/venting on duct draw). */
 export const DUCT_RUN_LABOR_CATEGORY_KEYS = ['rough', 'stocking', 'qc'];
@@ -864,12 +872,12 @@ let _turningVaneLoaded = false;
 /** Platform seed for sqwing vane accessory rows (rect-double-vane, rect-vane-rail). */
 export const TURNING_VANE_COMPONENT_DEFAULTS = {
   'rect-double-vane': {
-    materialCost: 5.42,
+    materialCost: 1.63,
     materialUnit: 'EA',
     label: 'Double Turning Vane',
   },
   'rect-vane-rail': {
-    materialCostPerLf: 5.02,
+    materialCostPerLf: 2.02,
     materialUnit: 'LF',
     label: 'Vane Rail',
   },
@@ -877,13 +885,39 @@ export const TURNING_VANE_COMPONENT_DEFAULTS = {
 
 export const TURNING_VANE_ACCESSORY_KEYS = ['rect-double-vane', 'rect-vane-rail'];
 
+export const TURNING_VANE_ASSEMBLY_DEFAULTS = {
+  'sqwing-turning-vanes': [
+    { componentKey: 'rect-double-vane', quantity: 'vaneCount' },
+    { componentKey: 'rect-vane-rail', quantity: 'railLengthEach' },
+  ],
+};
+
+export const TURNING_VANE_TYPE_DEFAULTS = {
+  'double-2in': { label: 'Double vane — 2" spacing', spacingIn: 2.125 },
+  'double-4in': { label: 'Double vane — 4" spacing', spacingIn: 3.25 },
+};
+
+/** Sqwing double-vane shop fabrication $/EA by min-width class (material adder, not labor). */
+// Vane $1.63/EA + rail $2.02/LF; shop backs out to ~$35 assembly total (mw12 center).
+// mw20–mw30: assembly total steps up +$5.50 per class (35 → 40.50 → 46.00).
+export const SQWING_VANE_SHOP_DEFAULTS = {
+  6: 25.85,
+  8: 22.25,
+  10: 20.30,
+  12: 16.70,
+  16: 11.10,
+  20: 5.55,
+  24: 5.50,
+  30: 5.10,
+};
+
 export const TURNING_VANE_DEFAULTS = {
   _meta: {},
-  takeoffDefaults: { defaultVaneType: 'double-2in' },
-  vaneTypes: {},
-  assemblies: {},
+  takeoffDefaults: { defaultVaneType: 'double-2in', shopLaborRatePerHr: 45, enabled: true },
+  vaneTypes: { ...TURNING_VANE_TYPE_DEFAULTS },
+  assemblies: { ...TURNING_VANE_ASSEMBLY_DEFAULTS },
   pricing: { ...TURNING_VANE_COMPONENT_DEFAULTS },
-  vaneShopDefaults: {},
+  vaneShopDefaults: { ...SQWING_VANE_SHOP_DEFAULTS },
 };
 
 export function isTurningVaneAccessoryKey(key) {
@@ -912,18 +946,49 @@ export function getTurningVaneComponentMaterialRate(componentKey, priceBookCache
 
 /** For Price Book accessory rows: value + whether it is the platform seed (italic display). */
 export function resolveTurningVaneAccessoryMaterial(componentKey, priceBookCache) {
+  const seedRate = getTurningVaneComponentMaterialRate(componentKey, null);
   const entry = priceBookCache && priceBookCache[componentKey];
   if (entry && entry.materialCost != null) {
-    return { value: parseFloat(entry.materialCost) || 0, isDefault: false };
+    const value = parseFloat(entry.materialCost) || 0;
+    const isDefault = isPlatformTurningVaneAccessoryRate(componentKey, value)
+      || isLegacyTurningVaneAccessoryRate(componentKey, value);
+    return { value, isDefault };
   }
   const company = getCompanyMaterialCost(componentKey);
-  if (company != null) return { value: company, isDefault: false };
-  const rate = getTurningVaneComponentMaterialRate(componentKey, null);
-  return { value: rate, isDefault: rate > 0 };
+  if (company != null) {
+    const isDefault = isPlatformTurningVaneAccessoryRate(componentKey, company)
+      || isLegacyTurningVaneAccessoryRate(componentKey, company);
+    return { value: company, isDefault };
+  }
+  return { value: seedRate, isDefault: seedRate > 0 };
 }
 
-/** Sqwing double-vane shop fabrication $/EA by min-width class (material adder, not labor). */
-export const SQWING_VANE_SHOP_DEFAULTS = {
+/** Merged platform vane shop seeds (hard-coded + optional JSON overrides). */
+export function getSqwingVaneShopSeedTable() {
+  const loaded = TURNING_VANE_DEFAULTS.vaneShopDefaults;
+  if (loaded && Object.keys(loaded).length) {
+    return { ...SQWING_VANE_SHOP_DEFAULTS, ...loaded };
+  }
+  return { ...SQWING_VANE_SHOP_DEFAULTS };
+}
+
+/** Vane shop $/EA for min-width class; null when unknown. */
+export function getSqwingVaneShopDefault(mwMax) {
+  const mw = parseInt(mwMax, 10);
+  if (!mw) return null;
+  const seeds = getSqwingVaneShopSeedTable();
+  if (seeds[mw] != null) return parseFloat(seeds[mw]);
+  if (seeds[String(mw)] != null) return parseFloat(seeds[String(mw)]);
+  return null;
+}
+
+/** Prior platform seeds — used to migrate stale price-book / company overrides. */
+export const LEGACY_TURNING_VANE_RATES = {
+  'rect-double-vane': 5.42,
+  'rect-vane-rail': 5.02,
+};
+
+export const LEGACY_SQWING_VANE_SHOP_DEFAULTS = {
   6: 22.95,
   8: 32.2,
   10: 36.75,
@@ -933,6 +998,34 @@ export const SQWING_VANE_SHOP_DEFAULTS = {
   24: 28.73,
   30: 22.11,
 };
+
+export const TURNING_VANE_SEED_VERSION = '1.3.0';
+
+function ratesMatch(a, b) {
+  return Math.abs(parseFloat(a) - parseFloat(b)) < 0.02;
+}
+
+export function isLegacyTurningVaneAccessoryRate(componentKey, value) {
+  const legacy = LEGACY_TURNING_VANE_RATES[componentKey];
+  return legacy != null && ratesMatch(value, legacy);
+}
+
+export function isLegacySqwingVaneShopRate(mwMax, value) {
+  const mw = parseInt(mwMax, 10);
+  const legacy = LEGACY_SQWING_VANE_SHOP_DEFAULTS[mw];
+  return legacy != null && ratesMatch(value, legacy);
+}
+
+export function isPlatformTurningVaneAccessoryRate(componentKey, value) {
+  const seed = getTurningVaneComponentMaterialRate(componentKey, null);
+  return seed > 0 && ratesMatch(value, seed);
+}
+
+export function isPlatformSqwingVaneShopRate(mwMax, value) {
+  const seed = getSqwingVaneShopDefault(mwMax);
+  return seed != null && ratesMatch(value, seed);
+}
+
 let _connectorsLoaded = false;
 const CONNECTOR_STORAGE_KEY = 'isplan_connector_defaults_override';
 let CONNECTOR_SEED_DEFAULTS = null;
@@ -1052,7 +1145,7 @@ function normalizeConnectorDuctDefaults(defaults) {
 export async function loadLaborDefaults() {
   if (_laborLoaded) return;
   try {
-    const resp = await fetch('./labor-defaults.json');
+    const resp = await fetch('./labor-defaults.json?v=' + Date.now());
     if (!resp.ok) return;
     const lj = await resp.json();
     for (const sec of ['duct','fittings','accessories','equipment']) {
@@ -1094,7 +1187,7 @@ function normalizeStrapHangerSeedDefaults(defaults) {
 export async function loadHangerDefaults() {
   if (_hangersLoaded) return;
   try {
-    const resp = await fetch('./hangers-defaults.json');
+    const resp = await fetch('./hangers-defaults.json?v=' + Date.now());
     if (!resp.ok) return;
     const hj = await resp.json();
     normalizeStrapHangerSeedDefaults(hj);
@@ -1115,23 +1208,33 @@ export async function loadHangerDefaults() {
 export async function loadTurningVaneDefaults() {
   if (_turningVaneLoaded) return;
   try {
-    const resp = await fetch('./turning-vane-defaults.json');
-    if (!resp.ok) return;
+    const resp = await fetch('./turning-vane-defaults.json?v=' + Date.now());
+    if (!resp.ok) throw new Error('turning-vane-defaults.json not found');
     const tv = await resp.json();
     TURNING_VANE_DEFAULTS._meta = tv._meta || {};
-    TURNING_VANE_DEFAULTS.takeoffDefaults = tv.takeoffDefaults || {};
-    TURNING_VANE_DEFAULTS.vaneTypes = tv.vaneTypes || {};
-    TURNING_VANE_DEFAULTS.assemblies = tv.assemblies || {};
+    TURNING_VANE_DEFAULTS.takeoffDefaults = tv.takeoffDefaults || TURNING_VANE_DEFAULTS.takeoffDefaults;
+    TURNING_VANE_DEFAULTS.vaneTypes = { ...TURNING_VANE_TYPE_DEFAULTS, ...(tv.vaneTypes || {}) };
+    TURNING_VANE_DEFAULTS.assemblies = { ...TURNING_VANE_ASSEMBLY_DEFAULTS, ...(tv.assemblies || {}) };
     TURNING_VANE_DEFAULTS.pricing = { ...TURNING_VANE_COMPONENT_DEFAULTS, ...(tv.pricing || {}) };
-    TURNING_VANE_DEFAULTS.vaneShopDefaults = tv.vaneShopDefaults || { ...SQWING_VANE_SHOP_DEFAULTS };
+    TURNING_VANE_DEFAULTS.vaneShopDefaults = {
+      ...SQWING_VANE_SHOP_DEFAULTS,
+      ...(tv.vaneShopDefaults || {}),
+    };
     _turningVaneLoaded = true;
-  } catch (e) { console.warn('Could not load turning-vane-defaults.json:', e); }
+  } catch (e) {
+    console.warn('Could not load turning-vane-defaults.json:', e);
+    TURNING_VANE_DEFAULTS.pricing = { ...TURNING_VANE_COMPONENT_DEFAULTS };
+    TURNING_VANE_DEFAULTS.vaneTypes = { ...TURNING_VANE_TYPE_DEFAULTS };
+    TURNING_VANE_DEFAULTS.assemblies = { ...TURNING_VANE_ASSEMBLY_DEFAULTS };
+    TURNING_VANE_DEFAULTS.vaneShopDefaults = { ...SQWING_VANE_SHOP_DEFAULTS };
+    _turningVaneLoaded = true;
+  }
 }
 
 export async function loadConnectorDefaults() {
   if (_connectorsLoaded) return;
   try {
-    const resp = await fetch('./connector-defaults.json');
+    const resp = await fetch('./connector-defaults.json?v=' + Date.now());
     if (!resp.ok) return;
     const cj = await resp.json();
     CONNECTOR_DEFAULTS._meta = cj._meta || {};
@@ -1182,23 +1285,23 @@ export function getConnectorSeedDefaultsSnapshot() {
 
 function migrateInsulationThicknessCatalog(defaults) {
   if (!defaults || typeof defaults !== 'object') return;
-  const legacyKeyMap = {
-    '1': '0-5',
-    '1-5': '1',
-    '2': '1-5',
-    '3': '2',
-  };
   const wrap = defaults.products && defaults.products['fiberglass-duct-wrap-fsk'];
   if (wrap && wrap.materialCostByThickness && typeof wrap.materialCostByThickness === 'object') {
-    const old = { ...wrap.materialCostByThickness };
-    const next = {};
-    for (const [oldKey, newKey] of Object.entries(legacyKeyMap)) {
-      if (old[oldKey] != null && next[newKey] == null) next[newKey] = old[oldKey];
+    const keys = Object.keys(wrap.materialCostByThickness);
+    // Only migrate if data uses legacy keys (had "3" key or lacks "0-5" key)
+    const isLegacyFormat = keys.includes('3') || (!keys.includes('0-5') && keys.includes('1') && !keys.includes('2'));
+    if (isLegacyFormat) {
+      const legacyKeyMap = { '1': '0-5', '1-5': '1', '2': '1-5', '3': '2' };
+      const old = { ...wrap.materialCostByThickness };
+      const next = {};
+      for (const [oldKey, newKey] of Object.entries(legacyKeyMap)) {
+        if (old[oldKey] != null && next[newKey] == null) next[newKey] = old[oldKey];
+      }
+      for (const key of Object.keys(old)) {
+        if (next[key] == null) next[key] = old[key];
+      }
+      wrap.materialCostByThickness = next;
     }
-    for (const key of Object.keys(old)) {
-      if (next[key] == null) next[key] = old[key];
-    }
-    wrap.materialCostByThickness = next;
   }
   const opts = defaults.thicknessOptions;
   if (Array.isArray(opts) && opts.length) {
@@ -1222,7 +1325,7 @@ function migrateInsulationThicknessCatalog(defaults) {
 export async function loadInsulationDefaults() {
   if (_insulationLoaded) return;
   try {
-    const resp = await fetch('./insulation-defaults.json');
+    const resp = await fetch('./insulation-defaults.json?v=' + Date.now());
     if (!resp.ok) return;
     const ij = await resp.json();
     INSULATION_DEFAULTS._meta = ij._meta || {};
@@ -1235,9 +1338,34 @@ export async function loadInsulationDefaults() {
     INSULATION_SEED_DEFAULTS = cloneDefaults(INSULATION_DEFAULTS);
     try {
       const saved = localStorage.getItem(INSULATION_STORAGE_KEY);
-      if (saved) deepMerge(INSULATION_DEFAULTS, JSON.parse(saved));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        // Strip material pricing from general overrides — JSON is sole authority for defaults
+        if (parsed.products) {
+          for (const pKey of Object.keys(parsed.products)) {
+            delete parsed.products[pKey].materialCost;
+            delete parsed.products[pKey].materialCostByThickness;
+            if (Object.keys(parsed.products[pKey]).length === 0) delete parsed.products[pKey];
+          }
+          if (parsed.products && Object.keys(parsed.products).length === 0) delete parsed.products;
+        }
+        deepMerge(INSULATION_DEFAULTS, parsed);
+      }
     } catch (e) { console.warn('Could not load insulation standards overrides:', e); }
-    migrateInsulationThicknessCatalog(INSULATION_DEFAULTS);
+    // Apply explicit user material overrides (separate key, only set when user edits in Price Book)
+    try {
+      const matOvr = localStorage.getItem('isplan_insulation_material_overrides');
+      if (matOvr) {
+        const overrides = JSON.parse(matOvr);
+        const wrap = INSULATION_DEFAULTS.products && INSULATION_DEFAULTS.products['fiberglass-duct-wrap-fsk'];
+        if (wrap && typeof overrides === 'object') {
+          if (!wrap.materialCostByThickness) wrap.materialCostByThickness = {};
+          for (const [tKey, val] of Object.entries(overrides)) {
+            if (val != null) wrap.materialCostByThickness[tKey] = val;
+          }
+        }
+      }
+    } catch (e) {}
     seedInsulationLaborDefaults();
     _insulationLoaded = true;
   } catch (e) { console.warn('Could not load insulation-defaults.json:', e); }
@@ -1249,7 +1377,7 @@ export function seedInsulationLaborDefaults() {
     || 'insulation-fiberglass-wrap';
   const seed = LABOR_DEFAULTS[baseKey]
     ? { ...LABOR_DEFAULTS[baseKey] }
-    : { rough: 0.038, stocking: 0.010, qc: 0.012 };
+    : { rough: 0.018, stocking: 0.004 };
   if (!LABOR_DEFAULTS[baseKey]) LABOR_DEFAULTS[baseKey] = { ...seed };
   for (const pc of RECT_PERIM_CLASSES) {
     const k = `${baseKey}-perim-${pc.refPerim}`;

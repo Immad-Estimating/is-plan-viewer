@@ -1,4 +1,4 @@
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, RECT_FLEX_CONN_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, isDuctRunLaborKey, normalizeDuctRunLaborRates, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, SQWING_VANE_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride, loadCompanyLaborDefaults, saveCompanyLaborDefaults, loadCompanyMaterialDefaults, saveCompanyMaterialDefaults, getCompanyMaterialCost, findRectDuctPerimeterClass, findMinWidthClass, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, loadHangerDefaults, loadTurningVaneDefaults, isHangerLaborKey, getHangerMaterialUnit, getHangerLaborUnit, sumHangerLaborCategoryHours, getHangerLaborMultiplier, formatHangerLaborUnitLabel, formatHangerMaterialUnitLabel, isTurningVaneAccessoryKey, resolveTurningVaneAccessoryMaterial } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, RECT_FLEX_CONN_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, isDuctRunLaborKey, normalizeDuctRunLaborRates, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, SQWING_VANE_SHOP_DEFAULTS, TURNING_VANE_COMPONENT_DEFAULTS, TURNING_VANE_ACCESSORY_KEYS, TURNING_VANE_SEED_VERSION, LEGACY_TURNING_VANE_RATES, LEGACY_SQWING_VANE_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride, loadCompanyLaborDefaults, saveCompanyLaborDefaults, loadCompanyMaterialDefaults, saveCompanyMaterialDefaults, getCompanyMaterialCost, findRectDuctPerimeterClass, findMinWidthClass, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, loadHangerDefaults, loadTurningVaneDefaults, isHangerLaborKey, getHangerMaterialUnit, getHangerLaborUnit, sumHangerLaborCategoryHours, getHangerLaborMultiplier, formatHangerLaborUnitLabel, formatHangerMaterialUnitLabel, isTurningVaneAccessoryKey, resolveTurningVaneAccessoryMaterial, getSqwingVaneShopDefault, isLegacyTurningVaneAccessoryRate, isLegacySqwingVaneShopRate, isPlatformSqwingVaneShopRate } from './price-defaults.js';
 import { resolveRectFittingDimensionSetFromSizes } from './duct-dims.js';
 import { calculateSqwingVaneAssemblyCost } from './turning-vane-rules.js';
 import {
@@ -89,6 +89,67 @@ export function installPriceBook(ctx = {}) {
       priceBookCache = {};
     }
     await seedLinerPriceBookEntries();
+    await seedTurningVanePriceBookEntries();
+    await clearStaleInsulationMaterialFromIDB();
+  }
+
+  async function seedTurningVanePriceBookEntries() {
+    var migrateLegacy = localStorage.getItem('isplan_turning_vane_seed_version') !== TURNING_VANE_SEED_VERSION;
+    var changed = false;
+
+    async function upsertMaterial(key, seedValue, legacyValue) {
+      var existing = priceBookCache ? priceBookCache[key] : null;
+      var cur = existing && existing.materialCost != null ? parseFloat(existing.materialCost) : null;
+      var shouldWrite = cur == null
+        || (legacyValue != null && Math.abs(cur - legacyValue) < 0.02);
+      if (!shouldWrite) return;
+      await savePriceBookEntry(key, { key: key, materialCost: seedValue });
+      changed = true;
+    }
+
+    await upsertMaterial(
+      'rect-double-vane',
+      TURNING_VANE_COMPONENT_DEFAULTS['rect-double-vane'].materialCost,
+      LEGACY_TURNING_VANE_RATES['rect-double-vane']
+    );
+    await upsertMaterial(
+      'rect-vane-rail',
+      TURNING_VANE_COMPONENT_DEFAULTS['rect-vane-rail'].materialCostPerLf,
+      LEGACY_TURNING_VANE_RATES['rect-vane-rail']
+    );
+
+    var mwList = [6, 8, 10, 12, 16, 20, 24, 30];
+    for (var si = 0; si < mwList.length; si++) {
+      var mw = mwList[si];
+      var shopKey = 'rect-sqwing-mw' + mw + '-vane-shop';
+      var seedShop = getSqwingVaneShopDefault(mw);
+      if (seedShop == null) continue;
+      await upsertMaterial(shopKey, seedShop, LEGACY_SQWING_VANE_SHOP_DEFAULTS[mw]);
+    }
+
+    var company = loadCompanyMaterialDefaults();
+    var companyChanged = false;
+    for (var ci = 0; ci < TURNING_VANE_ACCESSORY_KEYS.length; ci++) {
+      var ckey = TURNING_VANE_ACCESSORY_KEYS[ci];
+      var row = company[ckey];
+      if (!row || row.materialCost == null) continue;
+      var cval = parseFloat(row.materialCost);
+      var cseed = ckey === 'rect-vane-rail'
+        ? TURNING_VANE_COMPONENT_DEFAULTS['rect-vane-rail'].materialCostPerLf
+        : TURNING_VANE_COMPONENT_DEFAULTS['rect-double-vane'].materialCost;
+      if (isLegacyTurningVaneAccessoryRate(ckey, cval)) {
+        company[ckey] = { materialCost: cseed };
+        companyChanged = true;
+      }
+    }
+    if (companyChanged) saveCompanyMaterialDefaults(company);
+
+    if (migrateLegacy) {
+      localStorage.setItem('isplan_turning_vane_seed_version', TURNING_VANE_SEED_VERSION);
+    }
+    if (changed) {
+      console.info('[PriceBook] Seeded turning-vane platform defaults (v' + TURNING_VANE_SEED_VERSION + ')');
+    }
   }
 
   async function seedLinerPriceBookEntries() {
@@ -100,6 +161,19 @@ export function installPriceBook(ctx = {}) {
       var mc = costs[opt.key];
       if (mc == null) continue;
       await savePriceBookEntry(opt.key, { key: opt.key, materialCost: mc });
+    }
+  }
+
+  async function clearStaleInsulationMaterialFromIDB() {
+    // Remove any leftover IndexedDB entries for insulation material pricing.
+    // These are no longer used — INSULATION_DEFAULTS is the single source of truth.
+    var opts = INSULATION_DEFAULTS.thicknessOptions || [];
+    for (var i = 0; i < opts.length; i++) {
+      var pbKey = insulationWrapPriceBookKey(opts[i].value, INSULATION_DEFAULTS);
+      if (priceBookCache && priceBookCache[pbKey]) {
+        delete priceBookCache[pbKey].materialCost;
+        await savePriceBookEntry(pbKey, priceBookCache[pbKey]);
+      }
     }
   }
   
@@ -380,9 +454,21 @@ export function installPriceBook(ctx = {}) {
     return 0.906; // 26ga default
   }
   
+  // For rect-transition, the round end diameter defaults to min(W, H).
+  function getTransitionBranchDims(fittingKey, W, H) {
+    if (fittingKey !== 'rect-transition') return { bW: undefined, bH: undefined };
+    var roundDia = Math.min(W, H);
+    return { bW: roundDia, bH: roundDia };
+  }
+
   // Auto-calc raw material cost for a rect fitting from W×H, gauge
   function calcRectFittingRawCost(fittingKey, widthIn, heightIn, gauge, branchW, branchH) {
     if (!RECT_FITTING_SA[fittingKey]) return null;
+    if (branchW == null && branchH == null) {
+      var tb = getTransitionBranchDims(fittingKey, widthIn, heightIn);
+      branchW = tb.bW;
+      branchH = tb.bH;
+    }
     var sa = calcRectFittingSA(fittingKey, widthIn, heightIn, branchW, branchH);
     var shop = getShopSettings();
     var weightPerSF = getGaugeWeightPerSF(gauge);
@@ -448,11 +534,32 @@ export function installPriceBook(ctx = {}) {
     if (def && def[gauge] != null) return def[gauge];
     var slDef = SNAPLOCK_DEFAULTS[key];
     if (slDef && slDef[gauge] != null) return slDef[gauge];
+    // Size-pair keys use 'x' separator (e.g. spiral-reducer-14x12) but defaults use '-' (e.g. snaplock-reducer-14-12)
+    if (key.indexOf('x') !== -1) {
+      var dashKey = key.replace('x', '-');
+      var defDash = SPIRAL_DEFAULTS[dashKey];
+      if (defDash && defDash[gauge] != null) return defDash[gauge];
+      var slDefDash = SNAPLOCK_DEFAULTS[dashKey];
+      if (slDefDash && slDefDash[gauge] != null) return slDefDash[gauge];
+      // Fall back to inlet-only key (e.g. spiral-reducer-14x4 → spiral-reducer-14)
+      var inletKey = key.substring(0, key.indexOf('x'));
+      var defInlet = SPIRAL_DEFAULTS[inletKey];
+      if (defInlet && defInlet[gauge] != null) return defInlet[gauge];
+      var slDefInlet = SNAPLOCK_DEFAULTS[inletKey];
+      if (slDefInlet && slDefInlet[gauge] != null) return slDefInlet[gauge];
+    }
     // Saddle tap defaults
     var stDef = SPIRAL_TAP_DEFAULTS[key];
     if (stDef && stDef[gauge] != null) return stDef[gauge];
     var sltDef = SNAPLOCK_TAP_DEFAULTS[key];
     if (sltDef && sltDef[gauge] != null) return sltDef[gauge];
+    if (key.indexOf('x') !== -1) {
+      var dashKey2 = key.replace('x', '-');
+      var stDefDash = SPIRAL_TAP_DEFAULTS[dashKey2];
+      if (stDefDash && stDefDash[gauge] != null) return stDefDash[gauge];
+      var sltDefDash = SNAPLOCK_TAP_DEFAULTS[dashKey2];
+      if (sltDefDash && sltDefDash[gauge] != null) return sltDefDash[gauge];
+    }
     return null;
   }
   
@@ -695,6 +802,12 @@ export function installPriceBook(ctx = {}) {
     if (LABOR_DEFAULTS[baseKey] && LABOR_DEFAULTS[baseKey][catKey] != null) return LABOR_DEFAULTS[baseKey][catKey];
     var baseOnly = baseKey.replace(/-(mw)?\d+(x\d+)?$/, '');
     if (baseOnly !== baseKey && LABOR_DEFAULTS[baseOnly] && LABOR_DEFAULTS[baseOnly][catKey] != null) return LABOR_DEFAULTS[baseOnly][catKey];
+    // Fallback: duct-snaplock → duct-round (same labor, different construction type)
+    if (baseKey.indexOf('duct-snaplock') === 0) {
+      var roundKey = baseKey.replace('duct-snaplock', 'duct-round');
+      if (LABOR_DEFAULTS[roundKey] && LABOR_DEFAULTS[roundKey][catKey] != null) return LABOR_DEFAULTS[roundKey][catKey];
+      if (LABOR_DEFAULTS['duct-round'] && LABOR_DEFAULTS['duct-round'][catKey] != null) return LABOR_DEFAULTS['duct-round'][catKey];
+    }
     if (insRoot !== baseKey && LABOR_DEFAULTS[insRoot] && LABOR_DEFAULTS[insRoot][catKey] != null) {
       return LABOR_DEFAULTS[insRoot][catKey];
     }
@@ -969,7 +1082,7 @@ export function installPriceBook(ctx = {}) {
       // Primary slider
       html += '<span style="color:#a0a0c0;font-size:12px;font-weight:700">\u2300</span>';
       html += '<input type="range" id="' + uid + 'a" min="0" max="' + (RD_SIZES.length-1) + '" value="' + mainIdx + '" ';
-      html += 'orient="vertical" style="writing-mode:bt-lr;-webkit-appearance:slider-vertical;width:24px;height:' + (isTwoDim ? '90' : '140') + 'px;accent-color:#00c8ff" ';
+      html += 'orient="vertical" style="writing-mode:vertical-lr;direction:rtl;appearance:none;width:24px;height:' + (isTwoDim ? '90' : '140') + 'px;accent-color:#00c8ff" ';
       html += 'onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ';
       html += 'oninput="document.getElementById(\'' + uid + 'al\').textContent=[4,5,6,7,8,9,10,12,14,16,18,20,22,24][this.value]+\'\u2033\'" ';
       html += 'onchange="radarSlideRd(0,this.value,\'' + baseKey + '\')">';
@@ -979,7 +1092,7 @@ export function installPriceBook(ctx = {}) {
         var secIdx = RD_SIZES.indexOf(secSz); if (secIdx < 0) secIdx = 0;
         html += '<span style="color:#da77f2;font-size:11px;font-weight:700;margin-top:8px">BRANCH</span>';
         html += '<input type="range" id="' + uid + 'b" min="0" max="' + mainIdx + '" value="' + secIdx + '" ';
-        html += 'orient="vertical" style="writing-mode:bt-lr;-webkit-appearance:slider-vertical;width:24px;height:90px;accent-color:#da77f2" ';
+        html += 'orient="vertical" style="writing-mode:vertical-lr;direction:rtl;appearance:none;width:24px;height:90px;accent-color:#da77f2" ';
         html += 'onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ';
         html += 'oninput="document.getElementById(\'' + uid + 'bl\').textContent=[4,5,6,7,8,9,10,12,14,16,18,20,22,24][this.value]+\'\u2033\'" ';
         html += 'onchange="radarSlideRd(1,this.value,\'' + baseKey + '\')">';
@@ -997,7 +1110,7 @@ export function installPriceBook(ctx = {}) {
         var pClass = RECT_PERIM_CLASSES[pIdx] || RECT_PERIM_CLASSES[0];
         html += '<span style="color:#74c0fc;font-size:11px;font-weight:700;margin-top:4px">PERIM</span>';
         html += '<input type="range" min="0" max="' + (RECT_PERIM_CLASSES.length - 1) + '" value="' + pIdx + '" ';
-        html += 'orient="vertical" style="writing-mode:bt-lr;-webkit-appearance:slider-vertical;width:24px;height:120px;accent-color:#74c0fc" ';
+        html += 'orient="vertical" style="writing-mode:vertical-lr;direction:rtl;appearance:none;width:24px;height:120px;accent-color:#74c0fc" ';
         html += 'onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ';
         html += 'onchange="radarSliderInsulationClass(this.value)">';
         html += '<span style="color:#74c0fc;font-size:11px;font-weight:700;text-align:center;max-width:72px;line-height:1.2">' + escapeHtml(pClass.label) + '</span>';
@@ -1006,7 +1119,7 @@ export function installPriceBook(ctx = {}) {
         var dClass = INSULATION_ROUND_DIAM_CLASSES[dIdx] || INSULATION_ROUND_DIAM_CLASSES[0];
         html += '<span style="color:#00c8ff;font-size:11px;font-weight:700;margin-top:4px">DIA</span>';
         html += '<input type="range" min="0" max="' + (INSULATION_ROUND_DIAM_CLASSES.length - 1) + '" value="' + dIdx + '" ';
-        html += 'orient="vertical" style="writing-mode:bt-lr;-webkit-appearance:slider-vertical;width:24px;height:120px;accent-color:#00c8ff" ';
+        html += 'orient="vertical" style="writing-mode:vertical-lr;direction:rtl;appearance:none;width:24px;height:120px;accent-color:#00c8ff" ';
         html += 'onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ';
         html += 'onchange="radarSliderInsulationClass(this.value)">';
         html += '<span style="color:#00c8ff;font-size:11px;font-weight:700;text-align:center;max-width:72px;line-height:1.2">' + escapeHtml(dClass.label) + '</span>';
@@ -1016,7 +1129,7 @@ export function installPriceBook(ctx = {}) {
       var currentMWIdx = pbMinWidthClass['rect-fit'] || 0;
       html += '<span style="color:#a0a0c0;font-size:12px;font-weight:700">MIN</span>';
       html += '<input type="range" min="0" max="' + (RECT_MIN_WIDTH_CLASSES.length-1) + '" value="' + currentMWIdx + '" ';
-      html += 'orient="vertical" style="writing-mode:bt-lr;-webkit-appearance:slider-vertical;width:24px;height:140px;accent-color:#e94560" ';
+      html += 'orient="vertical" style="writing-mode:vertical-lr;direction:rtl;appearance:none;width:24px;height:140px;accent-color:#e94560" ';
       html += 'onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ';
       html += 'onchange="radarSliderMinWidth(this.value)">';
       var mwLabel = RECT_MIN_WIDTH_CLASSES[currentMWIdx] ? RECT_MIN_WIDTH_CLASSES[currentMWIdx].label : '';
@@ -1168,6 +1281,11 @@ export function installPriceBook(ctx = {}) {
     html += '<span style="color:#555;font-size:8px;margin-left:1px">\u25BC</span>';
     html += '</span>';
     html += pbCompanyControls(mcKey, lhBaseKey, autoCalcMc, gauge, activeKey);
+    html += '<button type="button" onclick="event.stopPropagation();revertPbDefaults(\'' + lhBaseKey + '\',\'' + (mcKey || '') + '\')" '
+      + 'style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:16px;height:16px;'
+      + 'padding:0;margin:0;background:transparent;border:1px solid rgba(255,107,107,0.4);border-radius:2px;cursor:pointer;'
+      + 'font-size:9px;line-height:1;color:#ff6b6b;vertical-align:middle" '
+      + 'title="Revert all labor & material to platform defaults">&#8617;</button>';
     html += '</span></td>';
     return html;
   }
@@ -1218,17 +1336,24 @@ export function installPriceBook(ctx = {}) {
   }
 
   window.revertPbDefaults = async function(lhBaseKey, mcKey) {
+    try {
     var removed = 0;
     var cdRemoved = 0;
     var cmRemoved = 0;
     var prefixes = [];
-    if (lhBaseKey) prefixes.push(lhBaseKey);
+    if (lhBaseKey) {
+      prefixes.push(lhBaseKey);
+      var parentKey = lhBaseKey.replace(/-\d+(x\d+)?$/, '');
+      if (parentKey !== lhBaseKey && prefixes.indexOf(parentKey) === -1) prefixes.push(parentKey);
+    }
     if (mcKey && prefixes.indexOf(mcKey) === -1) prefixes.push(mcKey);
+    console.log('[Revert] prefixes:', prefixes);
     var cats = lhBaseKey && isInsulationLaborKey(lhBaseKey)
       ? getInsulationLaborCategories()
       : (lhBaseKey && isHangerLaborKey(lhBaseKey) ? getHangerLaborCategories() : LABOR_CATEGORIES);
     for (var pi = 0; pi < prefixes.length; pi++) {
       var prefix = prefixes[pi];
+      // Clear base-key labor category entries
       for (var i = 0; i < cats.length; i++) {
         var catKey = prefix + '-lc-' + cats[i].key;
         if (priceBookCache && priceBookCache[catKey] && priceBookCache[catKey].laborHrs != null) {
@@ -1237,21 +1362,44 @@ export function installPriceBook(ctx = {}) {
           removed++;
         }
       }
+      // Clear ALL matching sub-keys (size-specific labor + material)
       var pbKeys = _keysMatchingPrefix(prefix);
       for (var j = 0; j < pbKeys.length; j++) {
         var pk = pbKeys[j];
+        var changed = false;
         if (priceBookCache[pk].materialCost != null) {
           delete priceBookCache[pk].materialCost;
+          changed = true;
+        }
+        if (priceBookCache[pk].laborHrs != null) {
+          delete priceBookCache[pk].laborHrs;
+          changed = true;
+        }
+        if (changed) {
           await savePriceBookEntry(pk, priceBookCache[pk]);
           removed++;
         }
       }
+      // Also clear size-specific labor category entries (e.g. snaplock-90el-10-lc-rough)
+      // that weren't caught by the base prefix loop above
+      if (priceBookCache) {
+        for (var allK in priceBookCache) {
+          if (allK.indexOf(prefix + '-') === 0 && allK.indexOf('-lc-') !== -1) {
+            if (priceBookCache[allK].laborHrs != null) {
+              delete priceBookCache[allK].laborHrs;
+              await savePriceBookEntry(allK, priceBookCache[allK]);
+              removed++;
+            }
+          }
+        }
+      }
     }
+    // Clear company labor defaults (localStorage)
     var cd = _loadCompanyLabor();
     for (var ck in cd) {
       for (var p2 = 0; p2 < prefixes.length; p2++) {
         var pre = prefixes[p2];
-        if (ck.indexOf(pre + '-lc-') === 0) {
+        if (ck === pre || ck.indexOf(pre + '-') === 0) {
           delete cd[ck]; cdRemoved++; break;
         }
       }
@@ -1260,6 +1408,7 @@ export function installPriceBook(ctx = {}) {
       saveCompanyLaborDefaults(cd);
       _companyLaborCache = cd;
     }
+    // Clear company material defaults (localStorage)
     var cm = _loadCompanyMaterial();
     for (var mk in cm) {
       for (var p3 = 0; p3 < prefixes.length; p3++) {
@@ -1273,9 +1422,11 @@ export function installPriceBook(ctx = {}) {
       _companyMaterialCache = cm;
     }
     _invalidateCompanyCaches();
+    console.log('[Revert] Done: removed=' + removed + ' project entries, ' + cdRemoved + ' company labor, ' + cmRemoved + ' company material');
     showToast('Reverted to platform defaults (' + removed + ' project, ' + cdRemoved + ' labor co., ' + cmRemoved + ' material co.)', 3000);
     renderPriceBook();
     if (shouldRefreshCompiler()) refreshCompiler();
+    } catch (e) { console.error('[Revert] Error:', e); showToast('Revert error: ' + e.message, 4000); }
   };
 
   window.revertToPlatformDefault = function(baseKey) {
@@ -1443,11 +1594,13 @@ export function installPriceBook(ctx = {}) {
         autoCalcMc = calcRectFittingRawCost(activeKey, mwSampleW, mwSampleH, gauge || '26');
         // Add liner adder to fitting auto-calc when toggle active
         if (pbLinerActive && autoCalcMc != null) {
-          var fitLinerSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, mwSampleW, mwSampleH) : 0;
+          var tbLn = getTransitionBranchDims(activeKey, mwSampleW, mwSampleH);
+          var fitLinerSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, mwSampleW, mwSampleH, tbLn.bW, tbLn.bH) : 0;
           autoCalcMc += fitLinerSA * getActiveLinerPricePerSF();
         }
       }
-      mwSampleSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, mwSampleW, mwSampleH) : 0;
+      var tbSa = getTransitionBranchDims(activeKey, mwSampleW, mwSampleH);
+      mwSampleSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, mwSampleW, mwSampleH, tbSa.bW, tbSa.bH) : 0;
       // Check for user override
       var mwEntry = priceBookCache ? priceBookCache[mcKey] : null;
       mc = (mwEntry && mwEntry.materialCost != null) ? mwEntry.materialCost : getCompanyMaterialCost(mcKey);
@@ -1489,7 +1642,7 @@ export function installPriceBook(ctx = {}) {
         shopKey = sqShop.shopKey;
         shopAdder = sqShop.shopAdder;
         shopIsDefault = sqShop.shopIsDefault;
-        shopTitle = 'Vane shop fabrication $/EA by min-width class';
+        shopTitle = 'Vane shop fabrication $/EA (platform default by min-width class)';
       } else {
         var shopSaved = priceBookCache ? priceBookCache[shopKey] : null;
         shopAdder = shopSaved ? shopSaved.materialCost : null;
@@ -1509,7 +1662,7 @@ export function installPriceBook(ctx = {}) {
     var rt = pbRoundType[sectionId];
     if (rt === 'snaplock') lhSubType = 'snaplock';
     else if (sectionId && sectionId.indexOf('round') !== -1) lhSubType = 'spiral';
-    var totalLh = getTotalLaborHrs(lhBaseKey);
+    var totalLh = getTotalLaborHrs(lhBaseKey, null, lhItemType);
     html += pbLaborCell(lhBaseKey, lhItemType, lhSubType, totalLh, mcKey, autoCalcMc, gauge, activeKey, false);
     html += '</tr>';
     if (isSqwingAssembly && isSqwingExpanded) {
@@ -1532,7 +1685,8 @@ export function installPriceBook(ctx = {}) {
         var mwMaxSub = mwSub.maxMin;
         var subW = mwSub.repW;
         var subH = mwSub.repH;
-        var subSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, subW, subH) : 0;
+        var subTb = getTransitionBranchDims(activeKey, subW, subH);
+        var subSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, subW, subH, subTb.bW, subTb.bH) : 0;
         var subAutoMc;
         // Flex connector: flat pricing from defaults
         if (activeKey === 'rect-flex-conn' && RECT_FLEX_CONN_DEFAULTS[mwMaxSub] != null) {
@@ -1541,7 +1695,7 @@ export function installPriceBook(ctx = {}) {
           subAutoMc = calcRectFittingRawCost(activeKey, subW, subH, gauge || '26');
           // Add liner adder to sub-row auto-calc when toggle active
           if (pbLinerActive && subAutoMc != null) {
-            var subLinerSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, subW, subH) : 0;
+            var subLinerSA = RECT_FITTING_SA[activeKey] ? calcRectFittingSA(activeKey, subW, subH, subTb.bW, subTb.bH) : 0;
             subAutoMc += subLinerSA * getActiveLinerPricePerSF();
           }
         }
@@ -1560,7 +1714,7 @@ export function installPriceBook(ctx = {}) {
           subShopKey = subVaneShop.shopKey;
           subShopAdder = subVaneShop.shopAdder;
           subShopIsDefault = subVaneShop.shopIsDefault;
-          subShopTitle = 'Vane shop fabrication $/EA';
+          subShopTitle = 'Vane shop fabrication $/EA (platform default)';
         } else if (subShopAdder == null) {
           var _fsd = null;
           if ((activeKey === 'rect-reducer' || activeKey === 'rect-eccReducer') && RECT_REDUCER_SHOP_DEFAULTS[mwMaxSub] != null) _fsd = RECT_REDUCER_SHOP_DEFAULTS[mwMaxSub];
@@ -1570,12 +1724,25 @@ export function installPriceBook(ctx = {}) {
           else if (activeKey === 'rect-45el' && RECT_45EL_SHOP_DEFAULTS[mwMaxSub] != null) _fsd = RECT_45EL_SHOP_DEFAULTS[mwMaxSub];
           if (_fsd != null) { subShopAdder = _fsd; subShopIsDefault = true; }
         }
-        var subTotalLh = getTotalLaborHrs(subLhKey);
+        var subTotalLh = getTotalLaborHrs(subLhKey, null, 'fitting');
         var isActiveMW = (mi === (pbMinWidthClass[sectionId] || 0));
         var rowBg = isActiveMW ? 'background:rgba(233,69,96,0.12)' : 'background:rgba(15,52,96,0.15)';
         html += '<tr style="border-bottom:1px solid rgba(15,52,96,0.15);' + rowBg + '">';
         html += '<td style="padding:3px 4px 3px 20px;color:#e94560;font-size:12px;font-weight:' + (isActiveMW ? '700' : '500') + '">' + mwSub.label;
         if (subSA > 0) html += ' <span style="color:#666;font-size:9px">(SA: ' + subSA.toFixed(1) + ' SF)</span>';
+        if (activeKey === 'rect-sqwing') {
+          var subSizeA = subW + 'x' + subH;
+          var subDimSet = resolveRectFittingDimensionSetFromSizes(subSizeA, '', 0, false);
+          var subVaneAsm = calculateSqwingVaneAssemblyCost(
+            { type: 'sqwing', sizeA: subSizeA },
+            subDimSet,
+            TURNING_VANE_DEFAULTS,
+            { mwMax: mwMaxSub, priceBookCache: priceBookCache }
+          );
+          if (subVaneAsm && subVaneAsm.materialCost > 0) {
+            html += ' <span style="color:#009966;font-size:9px;font-style:italic" title="Default vane + rail + vane shop">(vane asm $' + subVaneAsm.materialCost.toFixed(2) + ')</span>';
+          }
+        }
         html += '</td>';
         html += '<td style="padding:3px 2px">';
         if (subMc == null && subAutoMc != null && subAutoMc > 0) {
@@ -1617,7 +1784,7 @@ export function installPriceBook(ctx = {}) {
         var szLhEntry = priceBookCache ? priceBookCache[lhCatKey(szKey)] : null;
         var szLh = szLhEntry ? szLhEntry.laborHrs : (szEntry ? szEntry.laborHrs : null);
         html += '<td style="padding:3px 2px">' + pbInput(szGaugeKey, 'materialCost', szMc) + '</td>';
-        var szTotalLh = getTotalLaborHrs(szKey);
+        var szTotalLh = getTotalLaborHrs(szKey, null, 'fitting');
         var szSubType = (pbRoundType[sectionId] === 'snaplock') ? 'snaplock' : 'spiral';
         html += '<td style="padding:3px 2px;text-align:center;cursor:pointer" onclick="event.stopPropagation();toggleRadarChart(\'' + szKey + '\',\'fitting\',\'' + szSubType + '\')">';
         html += '<span style="color:#ffaa00;font-size:11px">' + (szTotalLh > 0 ? szTotalLh.toFixed(2) + 'h' : '\u2014') + '</span>';
@@ -1643,7 +1810,7 @@ export function installPriceBook(ctx = {}) {
             html += mainSz + '\u2033\u00d7' + subSz + '\u2033';
             html += '</td>';
             html += '<td style="padding:2px 2px">' + pbInput(pairGaugeKey, 'materialCost', pairMc) + '</td>';
-            var pairTotalLh = getTotalLaborHrs(pairKey);
+            var pairTotalLh = getTotalLaborHrs(pairKey, null, 'fitting');
             html += '<td style="padding:2px 2px;text-align:center;cursor:pointer" onclick="event.stopPropagation();toggleRadarChart(\'' + pairKey + '\',\'fitting\',\'' + szSubType + '\')">';
             html += '<span style="color:#ffaa00;font-size:10px">' + (pairTotalLh > 0 ? pairTotalLh.toFixed(2) + 'h' : '\u2014') + '</span></td>';
             html += '</tr>';
@@ -1668,19 +1835,19 @@ export function installPriceBook(ctx = {}) {
         var szLh = szLhEntry2 ? szLhEntry2.laborHrs : (szEntry ? szEntry.laborHrs : null);
         html += '<tr style="border-bottom:1px solid rgba(15,52,96,0.15);background:rgba(15,52,96,0.15)">';
         html += '<td onclick="togglePBItemExpand(\'' + activeKey + '\')" style="padding:3px 4px 3px 20px;color:#00c8ff;font-size:12px;cursor:pointer" onmouseover="this.style.color=\'#4dd9ff\'" onmouseout="this.style.color=\'#00c8ff\'">' + sz + '\u2033</td>';
-        // Radar chart row for this size
-        if (radarChartTarget === sizeKey) {
-          html += '<tr onclick="event.stopPropagation()"><td colspan="3" style="padding:8px;background:rgba(15,52,96,0.2);border-bottom:1px solid #0f3460">';
-          html += renderRadarChart(sizeKey, 'fitting', radarChartSubType);
-          html += '</td></tr>';
-        }
         html += '<td style="padding:3px 2px">' + pbInput(szGaugeKey, 'materialCost', szMc) + '</td>';
-        var szTotLh = getTotalLaborHrs(sizeKey);
+        var szTotLh = getTotalLaborHrs(sizeKey, null, 'fitting');
         var szSub = (pbRoundType[sectionId] === 'snaplock') ? 'snaplock' : 'spiral';
         html += '<td style="padding:3px 2px;text-align:center;cursor:pointer" onclick="event.stopPropagation();toggleRadarChart(\'' + sizeKey + '\',\'fitting\',\'' + szSub + '\')">';
         html += '<span style="color:#ffaa00;font-size:11px">' + (szTotLh > 0 ? szTotLh.toFixed(2) + 'h' : '\u2014') + '</span>';
         html += ' <span style="color:#555;font-size:9px">\u25BC</span></td>';
         html += '</tr>';
+        // Radar chart row (rendered after the complete size row)
+        if (radarChartTarget === sizeKey) {
+          html += '<tr onclick="event.stopPropagation()"><td colspan="3" style="padding:8px;background:rgba(15,52,96,0.2);border-bottom:1px solid #0f3460">';
+          html += renderRadarChart(sizeKey, 'fitting', radarChartSubType);
+          html += '</td></tr>';
+        }
       }
     }
     return html;
@@ -1693,11 +1860,12 @@ export function installPriceBook(ctx = {}) {
     var entry = priceBookCache ? priceBookCache[activeKey] : null;
     var mc = entry ? entry.materialCost : null;
     var mcIsSeedDefault = false;
-    if (mc == null) mc = getCompanyMaterialCost(activeKey);
-    if (mc == null && isTurningVaneAccessoryKey(activeKey)) {
+    if (isTurningVaneAccessoryKey(activeKey)) {
       var vaneMat = resolveTurningVaneAccessoryMaterial(activeKey, priceBookCache);
       mc = vaneMat.value;
       mcIsSeedDefault = vaneMat.isDefault;
+    } else {
+      if (mc == null) mc = getCompanyMaterialCost(activeKey);
     }
     // Fallback to SNAPLOCK_DEFAULTS for flex items
     if (mc == null && typeof SNAPLOCK_DEFAULTS !== 'undefined' && SNAPLOCK_DEFAULTS[activeKey] && SNAPLOCK_DEFAULTS[activeKey]['26'] != null) {
@@ -1725,7 +1893,7 @@ export function installPriceBook(ctx = {}) {
     } else if (mcIsSeedDefault && mc != null) {
       html += '<td style="padding:4px 2px"><input type="text" value="' + mc.toFixed(2) + '" placeholder="\u2014" '
         + 'style="width:60px;background:#1a1a2e;border:1px solid #0f3460;color:#009966;padding:3px 5px;border-radius:3px;font-size:11px;text-align:right;font-style:italic" '
-        + 'onchange="updatePBEntry(\'' + activeKey + '\',\'materialCost\',this.value)" title="Default from turning-vane pricing — edit to override"></td>';
+        + 'onchange="updatePBEntry(\'' + activeKey + '\',\'materialCost\',this.value)" title="Platform default — double vane $1.63/EA, rail $2.02/LF (edit to override)"></td>';
     } else {
       html += '<td style="padding:4px 2px">' + pbInput(activeKey, 'materialCost', mc) + '</td>';
     }
@@ -1826,22 +1994,18 @@ export function installPriceBook(ctx = {}) {
     return { dropFt, wireEach, total, parts };
   }
 
-  function sqwingVaneShopSeedTable() {
-    var seeds = TURNING_VANE_DEFAULTS.vaneShopDefaults;
-    if (seeds && Object.keys(seeds).length) return seeds;
-    return SQWING_VANE_SHOP_DEFAULTS;
-  }
-
   /** Vane shop fabrication $/EA for Price Book (rect-sqwing-mw{N}-vane-shop). */
   function resolveSqwingVaneShopPb(mwMax) {
     var shopKey = 'rect-sqwing-mw' + mwMax + '-vane-shop';
     var saved = priceBookCache ? priceBookCache[shopKey] : null;
+    var seedShop = getSqwingVaneShopDefault(mwMax);
     if (saved && saved.materialCost != null) {
-      return { shopKey: shopKey, shopAdder: saved.materialCost, shopIsDefault: false };
+      var val = parseFloat(saved.materialCost) || 0;
+      var isDefault = isPlatformSqwingVaneShopRate(mwMax, val) || isLegacySqwingVaneShopRate(mwMax, val);
+      return { shopKey: shopKey, shopAdder: val, shopIsDefault: isDefault };
     }
-    var seeds = sqwingVaneShopSeedTable();
-    if (seeds[mwMax] != null) {
-      return { shopKey: shopKey, shopAdder: seeds[mwMax], shopIsDefault: true };
+    if (seedShop != null) {
+      return { shopKey: shopKey, shopAdder: seedShop, shopIsDefault: true };
     }
     return { shopKey: shopKey, shopAdder: null, shopIsDefault: false };
   }
@@ -1851,15 +2015,8 @@ export function installPriceBook(ctx = {}) {
     var shopKey = 'rect-sqwing-mw' + mwMax + '-shop';
     var saved = priceBookCache ? priceBookCache[shopKey] : null;
     if (saved && saved.materialCost != null) return parseFloat(saved.materialCost) || 0;
-    var perim = 2 * (mainW + mainH);
-    var pcMax = 168;
-    for (var pi = 0; pi < RECT_PERIM_CLASSES.length; pi++) {
-      if (perim <= RECT_PERIM_CLASSES[pi].maxPerim) {
-        pcMax = RECT_PERIM_CLASSES[pi].maxPerim;
-        break;
-      }
-    }
-    return RECT_DUCT_SHOP_DEFAULTS[pcMax] != null ? RECT_DUCT_SHOP_DEFAULTS[pcMax] : 0;
+    if (RECT_45EL_SHOP_DEFAULTS[mwMax] != null) return RECT_45EL_SHOP_DEFAULTS[mwMax];
+    return 0;
   }
 
   function calcSqwingExampleBreakdown(gauge) {
@@ -1899,6 +2056,9 @@ export function installPriceBook(ctx = {}) {
     }
 
     var shellShop = shellIsOverride ? 0 : resolveSqwingShellShopAdder(mainW, mainH);
+    var shellShopIsDefault = !shellIsOverride && shellShop > 0
+      && RECT_45EL_SHOP_DEFAULTS[mwMax] != null
+      && Math.abs(shellShop - RECT_45EL_SHOP_DEFAULTS[mwMax]) < 0.02;
     var shellTotal = shellMc + shellShop;
     var fitting = { type: 'sqwing', sizeA: sizeA };
     var vanePreview = calculateSqwingVaneAssemblyCost(fitting, dimSet, TURNING_VANE_DEFAULTS, {
@@ -1906,7 +2066,6 @@ export function installPriceBook(ctx = {}) {
       mwMax: mwMax,
     });
     var laborHrs = getTotalLaborHrs(lhKey, null, 'fitting');
-    var shopPc = findRectDuctPerimeterClass(2 * (mainW + mainH));
 
     return {
       w: w,
@@ -1919,6 +2078,7 @@ export function installPriceBook(ctx = {}) {
       vaneCount: vanePreview.vaneCount,
       shellMc: shellMc,
       shellShop: shellShop,
+      shellShopIsDefault: shellShopIsDefault,
       shellTotal: shellTotal,
       shellIsOverride: shellIsOverride,
       linerIn: linerIn,
@@ -1928,7 +2088,6 @@ export function installPriceBook(ctx = {}) {
       materialTotal: shellTotal + (vanePreview.materialCost || 0),
       laborHrs: laborHrs,
       lhKey: lhKey,
-      shopPcLabel: shopPc ? shopPc.label : '',
     };
   }
 
@@ -1973,9 +2132,10 @@ export function installPriceBook(ctx = {}) {
       html += '</div>';
     }
     if (ex.shellShop > 0) {
+      var shellShopStyle = ex.shellShopIsDefault ? 'color:#cc8800;font-style:italic' : 'color:#ffaa00';
       html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin-bottom:2px">';
-      html += '<span style="color:#a0a0c0">Shell shop' + (ex.shopPcLabel ? ' (' + ex.shopPcLabel + ')' : '') + '</span>';
-      html += '<span style="color:#ffaa00">$' + ex.shellShop.toFixed(2) + '</span>';
+      html += '<span style="color:#a0a0c0">Shell shop (mw' + ex.mwMax + (ex.shellShopIsDefault ? ' default' : '') + ')</span>';
+      html += '<span style="' + shellShopStyle + '">$' + ex.shellShop.toFixed(2) + '</span>';
       html += '</div>';
     }
     html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(15,52,96,0.45)">';
@@ -1986,9 +2146,10 @@ export function installPriceBook(ctx = {}) {
     html += '<div style="color:#e0e0e0;font-size:10px;font-weight:600;margin-bottom:4px">Turning vane assembly</div>';
     for (var vi = 0; vi < ex.vaneParts.length; vi++) {
       var vp = ex.vaneParts[vi];
+      var vpStyle = vp.isDefault ? 'color:#009966;font-style:italic' : 'color:#00ff88';
       html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px">';
-      html += '<span style="color:#a0a0c0">' + escapeHtml(vp.label) + '</span>';
-      html += '<span style="color:#00ff88">' + vp.qty.toFixed(vp.unit === 'LF' ? 2 : 0) + ' ' + vp.unit + ' × $' + vp.rate.toFixed(2) + ' = $' + vp.amount.toFixed(2) + '</span>';
+      html += '<span style="color:#a0a0c0">' + escapeHtml(vp.label) + (vp.isDefault ? ' (default)' : '') + '</span>';
+      html += '<span style="' + vpStyle + '">' + vp.qty.toFixed(vp.unit === 'LF' ? 2 : 0) + ' ' + vp.unit + ' × $' + vp.rate.toFixed(2) + ' = $' + vp.amount.toFixed(2) + '</span>';
       html += '</div>';
     }
     html += '<div style="display:flex;justify-content:space-between;gap:10px;font-size:10px;margin:8px 0;padding-bottom:6px;border-bottom:1px solid rgba(15,52,96,0.45)">';
@@ -2356,6 +2517,9 @@ export function installPriceBook(ctx = {}) {
       html += '</label>';
     }
     html += '</div>';
+    html += '<button type="button" onclick="event.stopPropagation();revertInsulationMaterialPricing()" '
+      + 'style="margin-top:6px;background:#1a1a2e;color:#ff6b6b;border:1px solid #3d0a0a;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9px;width:100%" '
+      + 'title="Reset all thickness pricing to platform defaults">&#8617; Revert all to defaults</button>';
     return html;
   }
 
@@ -2716,25 +2880,63 @@ export function installPriceBook(ctx = {}) {
   }
   
   window.updatePBEntry = async function(key, prop, value) {
-    var existing = (priceBookCache && priceBookCache[key]) || { key: key };
-    existing[prop] = parsePbNumeric(value);
-    await savePriceBookEntry(key, existing);
     var wrapPrefix = INSULATION_WRAP_PB_KEY + '-t';
-    if (prop === 'materialCost' && key.indexOf(wrapPrefix) === 0) {
+    var isInsulationMaterial = (prop === 'materialCost' && key.indexOf(wrapPrefix) === 0);
+    if (isInsulationMaterial) {
+      // Insulation material pricing: update in-memory INSULATION_DEFAULTS directly.
+      // Persists to localStorage so user edits survive page reload.
       var tKey = key.slice(wrapPrefix.length);
-      var patch = { products: {} };
-      patch.products[INSULATION_WRAP_PRODUCT] = { materialCostByThickness: {} };
-      patch.products[INSULATION_WRAP_PRODUCT].materialCostByThickness[tKey] = existing.materialCost;
-      if (tKey === insulationThicknessKey(INSULATION_DEFAULTS.takeoffDefaults?.defaultThicknessIn || 1.5)) {
-        patch.products[INSULATION_WRAP_PRODUCT].materialCost = existing.materialCost;
+      var numVal = parsePbNumeric(value);
+      var wrap = INSULATION_DEFAULTS.products && INSULATION_DEFAULTS.products[INSULATION_WRAP_PRODUCT];
+      if (wrap) {
+        if (!wrap.materialCostByThickness) wrap.materialCostByThickness = {};
+        wrap.materialCostByThickness[tKey] = numVal;
+        if (tKey === insulationThicknessKey(INSULATION_DEFAULTS.takeoffDefaults?.defaultThicknessIn || 0.5)) {
+          wrap.materialCost = numVal;
+        }
       }
-      saveInsulationDefaultsOverride(patch);
+      // Save to a dedicated key so it persists but doesn't collide with general settings
+      try {
+        var matOverrides = JSON.parse(localStorage.getItem('isplan_insulation_material_overrides') || '{}');
+        matOverrides[tKey] = numVal;
+        localStorage.setItem('isplan_insulation_material_overrides', JSON.stringify(matOverrides));
+      } catch(e) {}
+    } else {
+      var existing = (priceBookCache && priceBookCache[key]) || { key: key };
+      existing[prop] = parsePbNumeric(value);
+      await savePriceBookEntry(key, existing);
     }
     renderPriceBook();
     if (shouldRefreshCompiler()) refreshCompiler();
     refreshMeasurementsPanel();
   };
-  
+
+  window.revertInsulationMaterialPricing = async function() {
+    // Remove user material overrides
+    localStorage.removeItem('isplan_insulation_material_overrides');
+    // Also clean stale data from general insulation overrides key
+    try {
+      var stored = JSON.parse(localStorage.getItem('isplan_insulation_defaults_override') || '{}');
+      if (stored.products) {
+        for (var pk in stored.products) {
+          delete stored.products[pk].materialCost;
+          delete stored.products[pk].materialCostByThickness;
+        }
+      }
+      localStorage.setItem('isplan_insulation_defaults_override', JSON.stringify(stored));
+    } catch(e) {}
+    // Reload from JSON file
+    try {
+      var raw = await fetch('./insulation-defaults.json?v=' + Date.now()).then(function(r) { return r.json(); });
+      if (raw.products && raw.products[INSULATION_WRAP_PRODUCT]) {
+        INSULATION_DEFAULTS.products[INSULATION_WRAP_PRODUCT].materialCost = raw.products[INSULATION_WRAP_PRODUCT].materialCost;
+        INSULATION_DEFAULTS.products[INSULATION_WRAP_PRODUCT].materialCostByThickness = raw.products[INSULATION_WRAP_PRODUCT].materialCostByThickness;
+      }
+    } catch(e) { console.warn('Could not reload insulation defaults from JSON:', e); }
+    renderPriceBook();
+    if (shouldRefreshCompiler()) refreshCompiler();
+    refreshMeasurementsPanel();
+  };
 
 
   return {

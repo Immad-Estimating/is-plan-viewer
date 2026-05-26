@@ -796,7 +796,7 @@ export function installTakeoffRenderer(ctx = {}) {
   function fillTransitionInsulation(D, D2, ins) {
     const halfW = D / 2;
     const halfW2 = D2 / 2;
-    const len = Math.max(D, D2) * 1.5;
+    const len = Math.max(D * 0.6, Math.abs(D - D2), D * 0.35);
     fillFittingInsulationPath(ins, (ctx) => {
       ctx.moveTo(-len / 2, -halfW);
       ctx.lineTo(len / 2, -halfW2);
@@ -1514,15 +1514,29 @@ export function installTakeoffRenderer(ctx = {}) {
     const hi = Di / 2;
     const ho2 = D2o / 2;
     const hi2 = D2i / 2;
-    const len = Math.max(Do, D2o) * 1.5;
+    const len = Math.max(Do * 0.6, Math.abs(Do - D2o), Do * 0.35);
+    // Top outer wall
     drawWallPair(
       pt(-len / 2, -ho), pt(len / 2, -ho2),
       pt(-len / 2, -hi), pt(len / 2, -hi2),
       linerPx2,
     );
+    // Bottom outer wall
     drawWallPair(
       pt(-len / 2, ho), pt(len / 2, ho2),
       pt(-len / 2, hi), pt(len / 2, hi2),
+      linerPx2,
+    );
+    // Cross-diagonal wall: top-left corner to bottom-right of round end
+    drawWallPair(
+      pt(-len / 2, -ho), pt(len / 2, ho2),
+      pt(-len / 2, -hi), pt(len / 2, hi2),
+      linerPx2,
+    );
+    // Cross-diagonal wall: bottom-left corner to top-right of round end
+    drawWallPair(
+      pt(-len / 2, ho), pt(len / 2, -ho2),
+      pt(-len / 2, hi), pt(len / 2, -hi2),
       linerPx2,
     );
   }
@@ -1787,20 +1801,63 @@ export function installTakeoffRenderer(ctx = {}) {
     if (!f._noLabel && !f.autoCoupling) {
       const roundPrefix = isRoundFitting ? ((f.roundType || 'spiral') === 'spiral' ? 'SPR ' : 'SNP ') : '';
       const labelText = f.label || (roundPrefix + getFittingNames()[f.type] + ' ' + f.sizeA + (f.sizeB ? '/' + f.sizeB : ''));
-      const fontSize = Math.max(8, D * 0.3);
+      const anno = getAnnoSettings();
+      const effSize = (f.labelSize != null) ? f.labelSize : anno.annoSize;
+      const effTextOpacity = (f.labelTextOpacity != null) ? f.labelTextOpacity : anno.annoTextOpacity;
+      const effFillOpacity = (f.labelFillOpacity != null) ? f.labelFillOpacity : anno.annoFillOpacity;
+      const fontSize = Math.max(8, effSize * getBaseScale() * 0.85);
+      const labelMidX = f.x;
+      const labelMidY = f.y + getFittingBoundingRadius(f) * 0.6;
+      f._labelMidpoint = { x: labelMidX, y: labelMidY };
+
+      const hasOffset = f.labelOffset != null;
+      const labelX = hasOffset ? labelMidX + f.labelOffset.dx : labelMidX;
+      const labelY = hasOffset ? labelMidY + f.labelOffset.dy : labelMidY;
+
+      const labelColor = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : '#00ff88';
       mCtx.save();
+      // Leader line when label is detached
+      if (hasOffset) {
+        mCtx.strokeStyle = labelColor;
+        mCtx.lineWidth = 1;
+        mCtx.setLineDash([4, 4]);
+        mCtx.globalAlpha = 0.6;
+        mCtx.beginPath();
+        mCtx.moveTo(f.x, f.y);
+        mCtx.lineTo(labelX, labelY);
+        mCtx.stroke();
+        mCtx.setLineDash([]);
+        mCtx.globalAlpha = 1;
+      }
+
       mCtx.font = `bold ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
       mCtx.textAlign = 'center';
-      mCtx.textBaseline = 'top';
-      const labelY = f.y + getFittingBoundingRadius(f) * 0.6;
+      mCtx.textBaseline = 'middle';
       const tw = mCtx.measureText(labelText).width;
-      mCtx.fillStyle = 'rgba(22, 33, 62, 0.85)';
+      const boxW = tw + 8;
+      const boxH = fontSize + 6;
+      const boxX = labelX - boxW / 2;
+      const boxY = labelY - boxH / 2;
+
+      mCtx.globalAlpha = effFillOpacity;
+      mCtx.fillStyle = 'rgb(22, 33, 62)';
       mCtx.beginPath();
-      mCtx.roundRect(f.x - tw/2 - 3, labelY - 2, tw + 6, fontSize + 4, 3);
+      mCtx.roundRect(boxX, boxY, boxW, boxH, 3);
       mCtx.fill();
-      mCtx.fillStyle = '#e0e0e0';
-      mCtx.fillText(labelText, f.x, labelY);
+      mCtx.strokeStyle = labelColor;
+      mCtx.lineWidth = 0.75;
+      mCtx.globalAlpha = effFillOpacity * 0.8;
+      mCtx.stroke();
+
+      mCtx.globalAlpha = effTextOpacity;
+      mCtx.fillStyle = '#ffffff';
+      mCtx.fillText(labelText, labelX, labelY);
       mCtx.restore();
+
+      f._labelBox = { x: boxX, y: boxY, w: boxW, h: boxH };
+    } else {
+      f._labelBox = null;
+      f._labelMidpoint = null;
     }
   }
   
@@ -1897,7 +1954,7 @@ export function installTakeoffRenderer(ctx = {}) {
     }
   
     if (type === 'transition') {
-      const len = Math.max(D, D2) * 1.5;
+      const len = Math.max(D * 0.6, Math.abs(D - D2), D * 0.35);
       const xLimit = len * 0.32;
       seamAt(-xLimit, 0, halfW * 0.72);
       seamAt(xLimit, 0, Math.max(2, halfB * 0.72));
@@ -2775,33 +2832,36 @@ export function installTakeoffRenderer(ctx = {}) {
   function drawTransition(D, D2) {
     const halfW = D / 2;
     const halfW2 = D2 / 2;
-    const len = Math.max(D, D2) * 1.5;
-  
-    // Rect end (left)
+    const len = Math.max(D * 0.6, Math.abs(D - D2), D * 0.35);
+
+    // Rect end (left) — vertical line (edge-on view of rect face)
     mCtx.beginPath();
-    mCtx.moveTo(-len/2, -halfW);
-    mCtx.lineTo(-len/2, halfW);
+    mCtx.moveTo(-len / 2, -halfW);
+    mCtx.lineTo(-len / 2, halfW);
     mCtx.stroke();
-  
-    // Round end (right, shown as narrower rect in 2D)
+
+    // Round end (right) — vertical line (edge-on view of round diameter in plan)
     mCtx.beginPath();
-    mCtx.moveTo(len/2, -halfW2);
-    mCtx.lineTo(len/2, halfW2);
+    mCtx.moveTo(len / 2, -halfW2);
+    mCtx.lineTo(len / 2, halfW2);
     mCtx.stroke();
-  
-    // Taper lines
+
+    // 4 taper lines — pyramid/funnel converging from rect corners to round end
     mCtx.beginPath();
-    mCtx.moveTo(-len/2, -halfW);
-    mCtx.lineTo(len/2, -halfW2);
+    mCtx.moveTo(-len / 2, -halfW);
+    mCtx.lineTo(len / 2, -halfW2);
     mCtx.stroke();
     mCtx.beginPath();
-    mCtx.moveTo(-len/2, halfW);
-    mCtx.lineTo(len/2, halfW2);
+    mCtx.moveTo(-len / 2, halfW);
+    mCtx.lineTo(len / 2, halfW2);
     mCtx.stroke();
-  
-    // Small circle at round end to indicate round
     mCtx.beginPath();
-    mCtx.arc(len/2, 0, halfW2, 0, Math.PI * 2);
+    mCtx.moveTo(-len / 2, -halfW);
+    mCtx.lineTo(len / 2, halfW2);
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(-len / 2, halfW);
+    mCtx.lineTo(len / 2, -halfW2);
     mCtx.stroke();
   }
   

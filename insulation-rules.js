@@ -86,7 +86,7 @@ export function insulationThicknessKey(thicknessIn) {
 }
 
 /** Snap to a catalog thickness; maps removed 3\" tier to 2\" and other values to nearest tier. */
-export function normalizeInsulationThicknessIn(thicknessIn, defaultIn = 1.5) {
+export function normalizeInsulationThicknessIn(thicknessIn, defaultIn = 0.5) {
   const t = toNumber(thicknessIn, defaultIn);
   for (const tier of INSULATION_THICKNESS_INCHES) {
     if (Math.abs(t - tier) < 0.01) return tier;
@@ -109,10 +109,8 @@ export function insulationWrapPriceBookKey(thicknessIn, defaults = INSULATION_DE
 }
 
 export function getWrapMaterialCostPerSf(thicknessIn, defaults = INSULATION_DEFAULTS, priceBookCache = null) {
-  const pbKey = insulationWrapPriceBookKey(thicknessIn, defaults);
-  const pbEntry = priceBookCache && priceBookCache[pbKey];
-  if (pbEntry && pbEntry.materialCost != null) return toNumber(pbEntry.materialCost, 0);
-
+  // Source of truth is INSULATION_DEFAULTS (JSON + localStorage user overrides).
+  // IndexedDB (priceBookCache) is intentionally skipped to avoid stale cached values.
   const product = (defaults.products || {})[WRAP_PRODUCT_KEY] || {};
   const tKey = insulationThicknessKey(thicknessIn);
   const byThickness = product.materialCostByThickness || {};
@@ -282,8 +280,50 @@ export function resolveRoundFittingInsulationBasis(fitting = {}, options = {}) {
   const trueD = getRoundFittingTrueDiameterIn(fitting, linerIn, lined);
   if (!trueD || trueD <= 0) return null;
 
-  const runLengthIn = Math.max(12, trueD);
-  const surfaceAreaSf = (Math.PI * trueD * runLengthIn) / 144;
+  const baseKey = options.baseKey || '';
+  const branchD = parseFloat(fitting.sizeB) || trueD * 0.67;
+  let surfaceAreaSf;
+
+  if (baseKey.includes('90el')) {
+    // 90° elbow: outer surface of quarter-torus (CLR = 1.5D standard radius)
+    const arcIn = (Math.PI / 2) * 1.5 * trueD;
+    surfaceAreaSf = (Math.PI * trueD * arcIn) / 144;
+  } else if (baseKey.includes('45el')) {
+    // 45° elbow: eighth-torus arc
+    const arcIn = (Math.PI / 4) * 1.5 * trueD;
+    surfaceAreaSf = (Math.PI * trueD * arcIn) / 144;
+  } else if (baseKey.includes('22el')) {
+    // 22.5° elbow arc
+    const arcIn = (Math.PI / 8) * 1.5 * trueD;
+    surfaceAreaSf = (Math.PI * trueD * arcIn) / 144;
+  } else if (baseKey.includes('tee') || baseKey.includes('wye')) {
+    // Tee/Wye: main body cylinder (length ≈ 2D) + branch stub cylinder (length ≈ 1D of branch)
+    const mainBodyIn = 2 * trueD;
+    const branchStubIn = branchD;
+    surfaceAreaSf = ((Math.PI * trueD * mainBodyIn) + (Math.PI * branchD * branchStubIn)) / 144;
+  } else if (baseKey.includes('reducer')) {
+    // Concentric reducer: frustum (truncated cone), body length ≈ max(D, branchD)
+    const bodyLenIn = Math.max(trueD, branchD);
+    const r1 = trueD / 2;
+    const r2 = branchD / 2;
+    const slantIn = Math.sqrt(Math.pow(r1 - r2, 2) + Math.pow(bodyLenIn, 2));
+    surfaceAreaSf = (Math.PI * (r1 + r2) * slantIn) / 144;
+  } else if (baseKey.includes('endcap')) {
+    // End cap: flat circular disc face + short collar band (~2" sleeve)
+    const r = trueD / 2;
+    const collarIn = 2;
+    surfaceAreaSf = ((Math.PI * r * r) + (Math.PI * trueD * collarIn)) / 144;
+  } else if (baseKey.includes('offset')) {
+    // Offset: two 45° bends + straight connector between (~1.5D straight section)
+    const arc45 = (Math.PI / 4) * 1.5 * trueD;
+    const straightIn = 1.5 * trueD;
+    surfaceAreaSf = (Math.PI * trueD * (2 * arc45 + straightIn)) / 144;
+  } else {
+    // Couplings, dampers, spin-ins, starting collars: short cylinder (length ≈ max(6", 0.5D))
+    const runLengthIn = Math.max(6, trueD * 0.5);
+    surfaceAreaSf = (Math.PI * trueD * runLengthIn) / 144;
+  }
+
   const perimeterFt = (Math.PI * trueD) / 12;
   if (!surfaceAreaSf || !perimeterFt) return null;
 
@@ -409,7 +449,7 @@ export function calculateInsulationBundleForItem(item = {}, defaults = INSULATIO
 
   const thicknessIn = normalizeInsulationThicknessIn(
     externalInsulation.thicknessIn,
-    toNumber(defaults.takeoffDefaults && defaults.takeoffDefaults.defaultThicknessIn, 1.5),
+    toNumber(defaults.takeoffDefaults && defaults.takeoffDefaults.defaultThicknessIn, 0.5),
   );
   const priceBookCache = options.priceBookCache || null;
   const wrapMaterialCostRate = getWrapMaterialCostPerSf(thicknessIn, defaults, priceBookCache);

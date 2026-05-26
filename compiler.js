@@ -8,7 +8,7 @@
 
 import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, getLinerMaterialCostPerSF, getLinerOptionByThickness, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, normalizeDuctRunLaborRates, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, getFlexMaterialCostPerFt, getFlexPriceBookKey, findFlexConnMinWidthClass, findMinWidthClass, normalizeFlexConnMinWidthKey, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, loadHangerDefaults, loadTurningVaneDefaults, loadCompanyLaborDefaults, getCompanyMaterialCost, loadCompanyMaterialDefaults, getHangerMaterialUnit, getHangerLaborUnit, getHangerLaborMultiplier, sumHangerLaborCategoryHours } from './price-defaults.js';
 import { calculateSqwingVaneAssemblyCost } from './turning-vane-rules.js';
-import { calculateConnectorApplicationsForItem } from './connector-rules.js';
+import { calculateConnectorApplicationsForItem, getConnectorJointCount } from './connector-rules.js';
 import { calculateInsulationBundleForItem, getInsulationPriceBookLaborKey, resolveFittingInsulationBasis } from './insulation-rules.js';
 import {
   resolveRectDuctDimensionSet,
@@ -92,6 +92,7 @@ function resolveRectFittingShopOH(baseKey, mainDims, mwMax) {
     else if (baseKey === 'rect-transition' && RECT_TRANSITION_SHOP_DEFAULTS[mwMax] != null) shopOH = RECT_TRANSITION_SHOP_DEFAULTS[mwMax];
     else if (baseKey === 'rectTap' && RECT_TAP_SHOP_DEFAULTS[mwMax] != null) shopOH = RECT_TAP_SHOP_DEFAULTS[mwMax];
     else if (baseKey === 'rect-45el' && RECT_45EL_SHOP_DEFAULTS[mwMax] != null) shopOH = RECT_45EL_SHOP_DEFAULTS[mwMax];
+    else if (baseKey === 'rect-sqwing' && RECT_45EL_SHOP_DEFAULTS[mwMax] != null) shopOH = RECT_45EL_SHOP_DEFAULTS[mwMax];
     else {
       const perim = 2 * (mainDims.W + mainDims.H);
       let pcMax = 168;
@@ -246,7 +247,7 @@ const DATA_COLUMNS = [
   { key: 'qty',          label: 'Qty',        type: 'number',   extract: rows => rows.length, alwaysOn: true },
   { key: 'totalLF',      label: 'Total LF',   type: 'number',   extract: rows => rows.reduce((s, r) => s + (r._lengthFt || 0), 0) },
   { key: 'materialCost', label: 'Material $',  type: 'currency', extract: rows => rows.reduce((s, r) => s + (r._matCost || 0), 0) },
-  { key: 'laborHrs',     label: 'Labor Hrs',   type: 'number',   extract: rows => rows.reduce((s, r) => s + (r._laborHrs || 0), 0), hasBreakdown: true },
+  { key: 'laborHrs',     label: 'Labor Hrs',   type: 'hours',    extract: rows => rows.reduce((s, r) => s + (r._laborHrs || 0), 0), hasBreakdown: true },
   { key: 'laborCost',    label: 'Labor $',     type: 'currency', extract: rows => rows.reduce((s, r) => s + (r._laborCost || 0), 0), hasBreakdown: true },
   { key: 'totalCost',    label: 'Total $',     type: 'currency', extract: rows => rows.reduce((s, r) => s + (r._totalCost || 0), 0) },
 ];
@@ -288,12 +289,12 @@ let _dimensionView = 'internal';
 
 // ── CSS ───────────────────────────────────────────────────────────────
 const CSS = `
-.compiler { font-size: 12px; color: #e0e0e0; display: flex; flex-direction: column; height: 100%; }
-.cmp-scope { display: flex; gap: 4px; padding: 8px 10px 4px; }
+.compiler { font-size: 12px; color: #e0e0e0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.cmp-scope { display: flex; gap: 4px; padding: 8px 10px 4px; flex-shrink: 0; }
 .cmp-scope button { flex: 1; background: #1a1a2e; border: 1px solid #0f3460; color: #a0a0c0; padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.15s; }
 .cmp-scope button.active { background: #e94560; border-color: #e94560; color: #fff; }
 .cmp-scope button:hover:not(.active) { border-color: #1a4080; color: #e0e0e0; }
-.cmp-dim-view { display: flex; gap: 4px; padding: 4px 10px 6px; align-items: center; border-bottom: 1px solid #0f3460; flex-wrap: wrap; }
+.cmp-dim-view { display: flex; gap: 4px; padding: 4px 10px 6px; align-items: center; border-bottom: 1px solid #0f3460; flex-wrap: wrap; flex-shrink: 0; }
 .cmp-dim-view .cmp-dim-label { font-size: 10px; color: #888; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 4px; }
 .cmp-dim-view button { flex: none; background: #1a1a2e; border: 1px solid #0f3460; color: #a0a0c0; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 700; transition: all 0.15s; }
 .cmp-dim-view button.active { background: #4dabf7; border-color: #4dabf7; color: #fff; }
@@ -302,7 +303,7 @@ const CSS = `
 .cmp-reset-all { flex: none !important; background: none; border: 1px solid #ff6b6b; color: #ff6b6b; padding: 4px 10px; border-radius: 5px; cursor: pointer; font-size: 10px; font-weight: 600; transition: all 0.15s; white-space: nowrap; }
 .cmp-reset-all:hover { background: rgba(255,107,107,0.12); color: #ff8787; border-color: #ff8787; }
 .cmp-reset-all .cmp-reset-count { font-size: 9px; opacity: 0.7; margin-left: 2px; }
-.cmp-groups { padding: 6px 10px; border-bottom: 1px solid #0f3460; }
+.cmp-groups { padding: 6px 10px; border-bottom: 1px solid #0f3460; flex-shrink: 0; }
 .cmp-groups-label { font-size: 10px; color: #555; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
 .cmp-chip-bar { display: flex; flex-wrap: wrap; gap: 4px; min-height: 28px; padding: 2px; border: 1px dashed #0f3460; border-radius: 5px; position: relative; }
 .cmp-chip-bar.drag-over { border-color: #e94560; background: rgba(233,69,96,0.05); }
@@ -312,16 +313,16 @@ const CSS = `
 .cmp-chip.in-bar .cmp-chip-x { cursor: pointer; opacity: 0.7; margin-left: 2px; }
 .cmp-chip.in-bar .cmp-chip-x:hover { opacity: 1; }
 .cmp-chip-order { font-size: 9px; opacity: 0.6; min-width: 10px; }
-.cmp-avail { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 10px 6px; }
+.cmp-avail { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 10px 6px; flex-shrink: 0; }
 .cmp-avail .cmp-chip { background: #0f3460; color: #a0a0c0; border: 1px solid #1a4080; }
 .cmp-avail .cmp-chip:hover { border-color: #e94560; color: #e0e0e0; }
-.cmp-cols { display: flex; gap: 3px; padding: 2px 10px 6px; flex-wrap: wrap; }
+.cmp-cols { display: flex; gap: 3px; padding: 2px 10px 6px; flex-wrap: wrap; flex-shrink: 0; }
 .cmp-col-tog { font-size: 10px; padding: 2px 6px; border-radius: 3px; border: 1px solid #0f3460; background: #1a1a2e; color: #555; cursor: pointer; transition: all 0.15s; }
 .cmp-col-tog.on { border-color: #00ff88; color: #00ff88; background: rgba(0,255,136,0.08); }
 .cmp-col-tog:hover { border-color: #1a4080; }
 
 /* Filters */
-.cmp-filters { padding: 2px 10px 6px; display: flex; flex-wrap: wrap; gap: 3px; }
+.cmp-filters { padding: 2px 10px 6px; display: flex; flex-wrap: wrap; gap: 3px; flex-shrink: 0; }
 .cmp-filter-chip { position: relative; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; cursor: pointer; border: 1px solid #0f3460; background: #1a1a2e; color: #a0a0c0; transition: all 0.12s; user-select: none; }
 .cmp-filter-chip:hover { border-color: #1a4080; color: #e0e0e0; }
 .cmp-filter-chip.active { border-color: #ffd43b; color: #ffd43b; background: rgba(255,212,59,0.08); }
@@ -336,7 +337,7 @@ const CSS = `
 .cmp-fp-actions button:hover { color: #ffd43b; }
 
 /* Results table */
-.cmp-results { flex: 1; overflow: auto; padding: 0 6px 8px; min-width: 0; background: #16213e; }
+.cmp-results { flex: 1; overflow: auto; padding: 0 6px 8px; min-width: 0; min-height: 0; background: #16213e; }
 .cmp-table { width: max-content; min-width: 100%; border-collapse: collapse; background: #16213e; }
 .cmp-table th:first-child,
 .cmp-table td:first-child {
@@ -828,11 +829,13 @@ function resolveConnectorGroupingMeta(item = {}, context = {}) {
 
 function getSlipDriveConnectorOptions(item = {}, shape) {
   if (shape !== 'rect' && shape !== 'oval') return {};
-  if (item.kind === 'duct' || item.duct) return { jointType: 'slip-drive' };
-  if (item.type === 'ductJoint' || (item.autoCoupling && (item.shape === 'rect' || item.shape === 'oval'))) {
-    return { jointType: 'slip-drive', jointCount: 1 };
-  }
-  return {};
+  const opts = { jointType: 'slip-drive' };
+  const countItem = item.kind === 'duct' || item.duct
+    ? { ...item, kind: 'duct', duct: item.duct || item }
+    : item;
+  const jointCount = getConnectorJointCount(countItem, CONNECTOR_DEFAULTS);
+  if (jointCount > 0) opts.jointCount = jointCount;
+  return opts;
 }
 
 function buildConnectorRows(applications, context, labRate, item) {
@@ -1603,8 +1606,9 @@ function normalizeRows(allPageData, drawingNames) {
         matCost = _resolvePbMaterialCost(['rect-plenum'], RECT_PLENUM_DEFAULT) || 0;
       }
       // Rect flex connector fallback: flat pricing from defaults by min-width class
+      // Flex connectors are sized to the internal duct opening, not the outer shell
       if (!sqwingReprice && !matCost && shape === 'rect' && baseKey === 'rect-flex-conn') {
-        const mainDims = fitDimSet ? fitDimSet.mainTrue : parseRectDims(f.sizeA);
+        const mainDims = fitDimSet ? fitDimSet.mainInternal : parseRectDims(f.sizeA);
         if (mainDims) {
           const mwMax = findFlexConnMinWidthClass(mainDims.W, mainDims.H);
           const mwKeyG = baseKey + '-mw' + mwMax + '-g' + (f.gauge || '26');
@@ -1634,7 +1638,9 @@ function normalizeRows(allPageData, drawingNames) {
       let bd = getPriceBookLaborBreakdown(sizeKey);
       if (Object.keys(bd).length === 0) bd = getPriceBookLaborBreakdown(baseKey);
       if (Object.keys(bd).length === 0 && shape === 'rect') {
-        const mainDims = resolveRectMainDims(f.sizeA, fitDimSet);
+        const mainDims = baseKey === 'rect-flex-conn' && fitDimSet
+          ? fitDimSet.mainInternal
+          : resolveRectMainDims(f.sizeA, fitDimSet);
         if (mainDims) {
           const mwMax = baseKey === 'rect-flex-conn'
             ? findFlexConnMinWidthClass(mainDims.W, mainDims.H)
@@ -1649,8 +1655,9 @@ function normalizeRows(allPageData, drawingNames) {
       const laborCatHrs = {};
       const laborCatCost = {};
       let assignedCat = 'unassigned';
+      const fitLaborKeys = getFittingSheetMetalLaborCategoryKeys(baseKey);
       for (const cat of LABOR_CATEGORIES) {
-        const ch = bd[cat.key] || 0;
+        const ch = fitLaborKeys.includes(cat.key) ? (bd[cat.key] || 0) : 0;
         laborCatHrs[cat.key] = ch;
         laborCatCost[cat.key] = ch * rate;
         if (ch > 0 && assignedCat === 'unassigned') assignedCat = cat.label;
@@ -1852,7 +1859,7 @@ function normalizeRows(allPageData, drawingNames) {
           if (shape === 'rect' && stBaseKey === 'rect-plenum') {
             stMatCost = _resolvePbMaterialCost(['rect-plenum'], RECT_PLENUM_DEFAULT) || 0;
           } else if (shape === 'rect' && stBaseKey === 'rect-flex-conn') {
-            const mainDims = resolveRectMainDims(it.sizeA, stFitDimSet);
+            const mainDims = stFitDimSet ? stFitDimSet.mainInternal : parseRectDims(it.sizeA);
             if (mainDims) {
               const mw = findFlexConnMinWidthClass(mainDims.W, mainDims.H);
               const mwKeys = [stBaseKey + '-mw' + mw + '-g' + stGauge, stBaseKey + '-mw' + mw, stBaseKey + '-mw' + normalizeFlexConnMinWidthKey(mw)];
@@ -1925,7 +1932,9 @@ function normalizeRows(allPageData, drawingNames) {
           if (Object.keys(stBd).length === 0) stBd = getPriceBookLaborBreakdown(stLabBaseKey);
         }
         if (Object.keys(stBd).length === 0 && shape === 'rect') {
-          const stMainDims = resolveRectMainDims(it.sizeA, stFitDimSet);
+          const stMainDims = stLabBaseKey === 'rect-flex-conn' && stFitDimSet
+            ? stFitDimSet.mainInternal
+            : resolveRectMainDims(it.sizeA, stFitDimSet);
           if (stMainDims) {
             const stMw = stLabBaseKey === 'rect-flex-conn'
               ? findFlexConnMinWidthClass(stMainDims.W, stMainDims.H)
@@ -2295,7 +2304,7 @@ function renderCompiler() {
         }
         html += `</div></th>`;
       } else {
-        html += `<th class="${c.type === 'number' || c.type === 'currency' ? 'num' : ''}">${c.label}</th>`;
+        html += `<th class="${c.type === 'number' || c.type === 'hours' || c.type === 'currency' ? 'num' : ''}">${c.label}</th>`;
       }
     }
 
@@ -2356,7 +2365,7 @@ function renderCompiler() {
       const total = base + adj;
       const cls2 = c.isSub ? 'num pinned-cat' : 'num';
       const style2 = c.isSub ? ` style="--cat-color:${c.color}"` : '';
-      const gtEditable = !c.alwaysOn && (c.type === 'number' || c.type === 'currency') && filteredRows.length > 0;
+      const gtEditable = !c.alwaysOn && (c.type === 'number' || c.type === 'hours' || c.type === 'currency') && filteredRows.length > 0;
       if (gtEditable) {
         html += `<td class="${cls2} cmp-editable"${style2} onclick="event.stopPropagation(); window._cmpEditGrandTotal(this,'${adjKey}',${base})" title="Click to set desired total — contingency auto-calculates">${formatVal(total, c.type)}</td>`;
       } else {
@@ -2403,7 +2412,7 @@ function renderCompilerRadar(rows, label) {
   const cx = 100, cy = 100, R = 80;
   let html = '<div class="cmp-radar">';
   html += '<div class="cmp-radar-head">';
-  html += '<span>' + escHtml(label) + ' \u2014 ' + totalHrs.toFixed(1) + 'h / ' + formatVal(totalHrs * rate, 'currency') + '</span>';
+  html += '<span>' + escHtml(label) + ' \u2014 ' + totalHrs.toFixed(2) + 'h / ' + formatVal(totalHrs * rate, 'currency') + '</span>';
   if (_radarTarget) html += '<button onclick="window._cmpResetRadar()">✕ Reset</button>';
   html += '</div>';
   html += '<div class="cmp-radar-body">';
@@ -2486,7 +2495,7 @@ function renderTreeRows(node, cols, depth) {
       const val = c.extract(child._rows);
       const cls = c.isSub ? 'num pinned-cat' : 'num';
       const style = c.isSub ? ` style="--cat-color:${c.color}"` : '';
-      const editable = !c.alwaysOn && (c.type === 'number' || c.type === 'currency') && child._rows.length > 0;
+      const editable = !c.alwaysOn && (c.type === 'number' || c.type === 'hours' || c.type === 'currency') && child._rows.length > 0;
       if (editable) {
         const pathEnc = escapePath(path);
         const editKey = c.isSub ? c.parentKey + ':' + c.catKey : c.key;
@@ -2562,6 +2571,7 @@ function _calcOriginal(rows, colKey, catKey) {
 function formatVal(val, type) {
   if (val == null || val === 0) return '—';
   if (type === 'currency') return '$' + val.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (type === 'hours') return typeof val === 'number' ? val.toFixed(2) : val;
   if (type === 'number') return typeof val === 'number' ? (val % 1 === 0 ? val.toLocaleString() : val.toFixed(1)) : val;
   return val;
 }

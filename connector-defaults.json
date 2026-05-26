@@ -192,8 +192,8 @@
           "appliesToJointTypes": ["slip-drive", "duct-fitting", "fitting-fitting", "duct-duct"],
           "quantityFormula": "jointLengthFt / coveragePerUnit * wasteFactor",
           "jointLengthFormula": "perimeterFt",
-          "enabled": false,
-          "notes": "Use only where the project specification allows a listed tape closure/sealing system. Not a default replacement for mastic in higher SMACNA seal classes."
+          "enabled": true,
+          "notes": "Listed tape closure on slip-and-drive joints where the active construction standard requires mastic and tape together."
         },
         {
           "id": "rect-s-cleat-slip",

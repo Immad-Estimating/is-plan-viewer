@@ -1,5 +1,5 @@
 import { getSquareWingPlanWidthInches, parseRectFittingMainInternal } from './duct-dims.js';
-import { TURNING_VANE_DEFAULTS, getTurningVaneComponentMaterialRate, getTurningVaneComponentPricingSeed } from './price-defaults.js';
+import { TURNING_VANE_DEFAULTS, getTurningVaneComponentMaterialRate, getTurningVaneComponentPricingSeed, getSqwingVaneShopDefault, resolveTurningVaneAccessoryMaterial, isPlatformSqwingVaneShopRate, isLegacySqwingVaneShopRate } from './price-defaults.js';
 
 const FALLBACK_VANE_TYPE = 'double-2in';
 const FALLBACK_SPACING_IN = 2.125;
@@ -57,8 +57,12 @@ export function resolveSqwingVaneShopAdder(mwMax, defaults, priceBookCache) {
   const pbKey = sqwingVaneShopPriceBookKey(mw);
   const entry = priceBookCache && priceBookCache[pbKey];
   if (entry && entry.materialCost != null) return parseFloat(entry.materialCost) || 0;
+  const seedShop = getSqwingVaneShopDefault(mw);
+  if (seedShop != null) return seedShop;
   const seeds = activeDefaults(defaults).vaneShopDefaults || {};
-  return seeds[mw] != null ? parseFloat(seeds[mw]) || 0 : 0;
+  if (seeds[mw] != null) return parseFloat(seeds[mw]) || 0;
+  if (seeds[String(mw)] != null) return parseFloat(seeds[String(mw)]) || 0;
+  return 0;
 }
 
 function getAssemblyComponentQuantity(component, spec) {
@@ -72,6 +76,15 @@ function getAssemblyComponentQuantity(component, spec) {
 function getComponentMaterialRate(componentKey, priceBookCache, defaults) {
   void defaults;
   return getTurningVaneComponentMaterialRate(componentKey, priceBookCache);
+}
+
+function isComponentMaterialSeedDefault(componentKey, rate, priceBookCache) {
+  const resolved = resolveTurningVaneAccessoryMaterial(componentKey, priceBookCache);
+  return resolved.isDefault && ratesMatchComponent(resolved.value, rate);
+}
+
+function ratesMatchComponent(a, b) {
+  return Math.abs(parseFloat(a) - parseFloat(b)) < 0.02;
 }
 
 function getComponentMaterialUnit(componentKey, defaults) {
@@ -108,12 +121,13 @@ export function calculateSqwingVaneAssemblyCost(fitting, dimSet, defaults, optio
       unit,
       rate,
       amount,
+      isDefault: isComponentMaterialSeedDefault(componentKey, rate, options.priceBookCache),
     });
   }
 
   const mwMax = options.mwMax != null ? options.mwMax : null;
   const shopAdder = mwMax != null ? resolveSqwingVaneShopAdder(mwMax, d, options.priceBookCache) : 0;
-  if (shopAdder > 0) {
+  if (mwMax != null) {
     parts.push({
       key: sqwingVaneShopPriceBookKey(mwMax),
       label: 'Vane shop fabrication',
@@ -121,6 +135,8 @@ export function calculateSqwingVaneAssemblyCost(fitting, dimSet, defaults, optio
       unit: 'EA',
       rate: shopAdder,
       amount: shopAdder,
+      isDefault: isPlatformSqwingVaneShopRate(mwMax, shopAdder)
+        || isLegacySqwingVaneShopRate(mwMax, shopAdder),
     });
   }
 
