@@ -907,6 +907,7 @@
       <span id="ddInsGroup"><label>Ins</label><button id="ddInsToggle" onclick="toggleDuctInsulation()" style="background:#0f3460;color:#a0a0c0;border:1px solid #1a4080;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px">Off</button><select id="ddInsThickness" onchange="syncInsulationSettingsOnTakeoff()" style="padding:3px 6px;font-size:12px"><option value="0.5" selected>0.5&quot;</option><option value="1">1&quot;</option><option value="1.5">1.5&quot;</option><option value="2">2&quot;</option></select><select id="ddInsStandard" onchange="syncInsulationSettingsOnTakeoff()" style="padding:3px 6px;font-size:12px;max-width:140px"></select></span>
       <label>Ga</label><select id="ddGauge" style="padding:3px 6px;font-size:12px"><option value="26">26</option><option value="24">24</option><option value="22">22</option></select>
       <button type="button" class="dd-hanger-toggle" id="ddHangerToggle" onclick="event.stopPropagation();toggleDuctHangerPanel()" title="Choose hanger support type">⛓ Strap</button>
+      <button type="button" class="dd-hanger-toggle" id="ddCfmBtn" onclick="event.stopPropagation();toggleCfmSizing()" title="Size by CFM — equal-friction ductulator suggestions" style="color:#00ff88">CFM</button>
       <span class="dd-hint">Click to draw · Enter to finish</span>
       <button class="tool-pin-btn" id="ddPinBtn" onclick="event.stopPropagation(); togglePinDuctBar()" title="Pin position">📌</button>
     </div>
@@ -1202,6 +1203,7 @@ import { installBackupRestore } from './backup-restore.js';
 import { installCommandRoll } from './command-roll.js';
 import { installConnectorStandards } from './connector-standards.js?v=flex-image-preview';
 import { installCompareOverlay } from './compare-overlay.js';
+import { installDuctSizing } from './duct-sizing.js';
 import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerOptionByThickness, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, LABOR_RATES, LABOR_DEFAULT_RATE, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, loadLaborDefaults, loadHangerDefaults, loadTurningVaneDefaults, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, saveConnectorDefaultsOverride, getFlexMaterialCostPerFt, getFlexPriceBookKey, getRectDuctPerimeterLaborKey, findMinWidthClass } from './price-defaults.js';
 import { calculateSqwingVaneAssemblyCost, computeSquareThroatVaneCount } from './turning-vane-rules.js';
 import { drawSqwingTurningVanesStack } from './sqwing-vane-graphics.js';
@@ -2930,6 +2932,36 @@ const CompareOverlay = installCompareOverlay({
   requestRender: () => { if (pdfDoc) renderPage(); },
 });
 window.toggleCompareOverlay = function() { if (pdfDoc) CompareOverlay.toggle(); };
+
+const DuctSizing = installDuctSizing({
+  getDrawBarState: () => ({
+    type: document.getElementById('ddType').value,
+    diam: document.getElementById('ddDiam').value,
+    w: document.getElementById('ddW').value,
+    h: document.getElementById('ddH').value,
+  }),
+  applyRound: (d) => {
+    const type = document.getElementById('ddType');
+    if (type.value !== 'round' && type.value !== 'spiral') { type.value = 'spiral'; ddTypeChanged(); }
+    const diam = document.getElementById('ddDiam');
+    diam.value = d;
+    diam.dispatchEvent(new Event('input', { bubbles: true }));
+    diam.dispatchEvent(new Event('change', { bubbles: true }));
+    showToast(`Duct draw set to ⌀${d}" ${type.value}`);
+  },
+  applyRect: (w, h) => {
+    const type = document.getElementById('ddType');
+    if (type.value !== 'rect') { type.value = 'rect'; ddTypeChanged(); }
+    const wEl = document.getElementById('ddW'), hEl = document.getElementById('ddH');
+    wEl.value = w; hEl.value = h;
+    for (const el of [wEl, hEl]) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    showToast(`Duct draw set to ${w}×${h} rect`);
+  },
+});
+window.toggleCfmSizing = function() { DuctSizing.toggle(); };
 
 const priceBookCache = new Proxy({}, {
   get: function(_target, prop) {
