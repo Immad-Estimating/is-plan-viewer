@@ -8,6 +8,7 @@
 
 import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, getLinerMaterialCostPerSF, getLinerOptionByThickness, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, normalizeDuctRunLaborRates, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, getFlexMaterialCostPerFt, getFlexPriceBookKey, findFlexConnMinWidthClass, findMinWidthClass, normalizeFlexConnMinWidthKey, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, loadHangerDefaults, loadTurningVaneDefaults, loadCompanyLaborDefaults, getCompanyMaterialCost, loadCompanyMaterialDefaults, getHangerMaterialUnit, getHangerLaborUnit, getHangerLaborMultiplier, sumHangerLaborCategoryHours } from './price-defaults.js';
 import { calculateSqwingVaneAssemblyCost } from './turning-vane-rules.js';
+import { exportTakeoffExcel, exportTakeoffPrint } from './export-reports.js';
 import { calculateConnectorApplicationsForItem, getConnectorJointCount } from './connector-rules.js';
 import { calculateInsulationBundleForItem, getInsulationPriceBookLaborKey, resolveFittingInsulationBasis } from './insulation-rules.js';
 import {
@@ -294,6 +295,10 @@ const CSS = `
 .cmp-scope button { flex: 1; background: #1a1a2e; border: 1px solid #0f3460; color: #a0a0c0; padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.15s; }
 .cmp-scope button.active { background: #e94560; border-color: #e94560; color: #fff; }
 .cmp-scope button:hover:not(.active) { border-color: #1a4080; color: #e0e0e0; }
+.cmp-export-btns { display: flex; gap: 4px; margin-left: auto; }
+.cmp-scope .cmp-export { flex: 0 0 auto; background: #10331f; border-color: #1c5c38; color: #7fe0a8; white-space: nowrap; }
+.cmp-scope .cmp-export:hover { border-color: #00ff88; color: #baffd9; }
+.cmp-scope .cmp-export:disabled { opacity: 0.5; cursor: wait; }
 .cmp-dim-view { display: flex; gap: 4px; padding: 4px 10px 6px; align-items: center; border-bottom: 1px solid #0f3460; flex-wrap: wrap; flex-shrink: 0; }
 .cmp-dim-view .cmp-dim-label { font-size: 10px; color: #888; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 4px; }
 .cmp-dim-view button { flex: none; background: #1a1a2e; border: 1px solid #0f3460; color: #a0a0c0; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 700; transition: all 0.15s; }
@@ -2189,7 +2194,11 @@ function renderCompiler() {
   html += `<div class="cmp-scope">
     <button class="${_scope === 'selection' ? 'active' : ''}" onclick="window._cmpSetScope('selection')">${_selMeasIds || _selFitIds || _selStackIds ? 'Selection (' + ((_selMeasIds ? _selMeasIds.size : 0) + (_selFitIds ? _selFitIds.size : 0) + (_selStackIds ? _selStackIds.size : 0)) + ')' : 'Selection'}</button>
     <button class="${_scope === 'project' ? 'active' : ''}" onclick="window._cmpSetScope('project')">Entire Project</button>${overrideCount > 0 ? `
-    <button class="cmp-reset-all" onclick="window._cmpResetAllOverrides()" title="Reset all ${overrideCount} modified item${overrideCount !== 1 ? 's' : ''} back to calculated values">↩ Reset All<span class="cmp-reset-count">(${overrideCount})</span></button>` : ''}
+    <button class="cmp-reset-all" onclick="window._cmpResetAllOverrides()" title="Reset all ${overrideCount} modified item${overrideCount !== 1 ? 's' : ''} back to calculated values">↩ Reset All<span class="cmp-reset-count">(${overrideCount})</span></button>` : ''}${_rows.length > 0 ? `
+    <span class="cmp-export-btns">
+      <button class="cmp-export" onclick="window._cmpExportExcel(this)" title="Download takeoff as Excel (.xlsx) — summary + full item detail">⬇ Excel</button>
+      <button class="cmp-export" onclick="window._cmpExportPrint()" title="Open print-ready report — use browser Print to save as PDF">🖨 Print / PDF</button>
+    </span>` : ''}
   </div>`;
   html += `<div class="cmp-dim-view">
     <span class="cmp-dim-label">Display size</span>
@@ -2711,6 +2720,72 @@ const Compiler = {
 // ── Global handlers ───────────────────────────────────────────────────
 
 window._cmpSetScope = function(scope) { _scope = scope; Compiler.refresh(); };
+
+// ── Export (Excel / Print-PDF) ────────────────────────────────────────
+
+async function buildExportModel() {
+  const filteredRows = applyFilters(_rows);
+  const cols = getEffectiveColumns();
+  const tree = buildGroupTree(filteredRows, _activeGroups);
+  let projectName = 'Project ' + _projectId;
+  try {
+    const p = await cGet('projects', _projectId);
+    if (p && p.name) projectName = p.name;
+  } catch (e) { /* fall back to id */ }
+  const groupLabels = _activeGroups
+    .map(k => { const d = GROUP_DIMENSIONS.find(x => x.key === k); return d ? d.label : null; })
+    .filter(Boolean);
+  const filterSummary = Object.keys(_filters)
+    .filter(k => _filters[k] && _filters[k].size > 0)
+    .map(k => {
+      const d = GROUP_DIMENSIONS.find(x => x.key === k);
+      return (d ? d.label : k) + ': ' + [..._filters[k]].join(', ');
+    });
+  return {
+    projectName,
+    scopeLabel: _scope === 'selection' ? 'Selection' : 'Entire Project',
+    dimensionView: _dimensionView,
+    groupLabels,
+    filterSummary,
+    cols,
+    tree,
+    rows: filteredRows,
+    grandAdj: { ..._grandAdj },
+    hasItemOverride: filteredRows.some(r => r._hasOverride),
+    calcOriginal: _calcOriginal,
+    getRowSize: r => getCompilerDisplaySize(r, _dimensionView),
+    laborCategories: LABOR_CATEGORIES,
+  };
+}
+
+window._cmpExportExcel = async function(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const model = await buildExportModel();
+    if (model.rows.length === 0) { alert('Nothing to export — no items match the current scope and filters.'); return; }
+    await exportTakeoffExcel(model);
+  } catch (e) {
+    alert('Excel export failed: ' + (e && e.message ? e.message : e));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window._cmpExportPrint = function() {
+  // Open the window synchronously so pop-up blockers allow it
+  const win = window.open('', '_blank');
+  buildExportModel().then(model => {
+    if (model.rows.length === 0) {
+      if (win) win.close();
+      alert('Nothing to print — no items match the current scope and filters.');
+      return;
+    }
+    exportTakeoffPrint(model, win);
+  }).catch(e => {
+    if (win) win.close();
+    alert('Print export failed: ' + (e && e.message ? e.message : e));
+  });
+};
 
 window._cmpSetDimensionView = function(mode) {
   _dimensionView = mode === 'true' ? 'true' : 'internal';
