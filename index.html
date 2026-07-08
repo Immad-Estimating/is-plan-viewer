@@ -744,7 +744,7 @@
     <button id="undoBtn" onclick="undoLastCommand()" title="Undo (Ctrl+Z)" disabled>Undo</button>
     <button id="redoBtn" onclick="redoLastCommand()" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo</button>
     <label title="Undo history depth" style="display:flex;align-items:center;gap:4px;font-size:11px;color:#a0a0c0">History
-      <input id="undoDepthInput" type="number" min="1" max="10" step="1" value="3" onchange="setUndoHistoryDepth(this.value)" style="width:42px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;border-radius:4px;padding:3px 4px;font-size:11px">
+      <input id="undoDepthInput" type="number" min="1" max="50" step="1" value="10" onchange="setUndoHistoryDepth(this.value)" style="width:42px;background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;border-radius:4px;padding:3px 4px;font-size:11px">
     </label>
     <div class="separator"></div>
     <select id="sysSymbolSelect" onchange="setActiveSystemSymbol(this.value)" title="Active System Symbol" style="background:#1a1a2e;border:1px solid #0f3460;color:#e0e0e0;padding:4px 8px;border-radius:4px;font-size:11px;max-width:120px;cursor:pointer">
@@ -1469,11 +1469,14 @@ window.deleteCurrentSheet = function() {
     return;
   }
   showConfirm(`Delete sheet ${pg} of ${total}? All takeoff data on this page will be lost.`, async () => {
+    const tx = await window.ISPlanHistory.beginStoredDrawingCommand(`Delete sheet ${pg}`, activeDrawingId);
     await _deleteSheetFromDrawing(activeDrawingId, pg);
     // Reload the drawing in the viewer
     const newTotal = total - 1;
     if (currentPage > newTotal) currentPage = newTotal;
     await loadDrawingIntoViewer(activeProjectId, activeDrawingId);
+    await window.ISPlanHistory.commitStoredDrawingCommand(tx);
+    showToast(`Sheet ${pg} deleted — Ctrl+Z to undo`);
   });
 };
 
@@ -4162,14 +4165,14 @@ function getUndoHistoryDepth() {
   try {
     const saved = JSON.parse(localStorage.getItem(UNDO_SETTINGS_KEY) || '{}');
     const n = parseInt(saved.depth, 10);
-    return Math.min(10, Math.max(1, Number.isFinite(n) ? n : 3));
+    return Math.min(50, Math.max(1, Number.isFinite(n) ? n : 10));
   } catch (e) {
-    return 3;
+    return 10;
   }
 }
 
 function setUndoHistoryDepth(value) {
-  const depth = Math.min(10, Math.max(1, parseInt(value, 10) || 3));
+  const depth = Math.min(50, Math.max(1, parseInt(value, 10) || 10));
   localStorage.setItem(UNDO_SETTINGS_KEY, JSON.stringify({ depth }));
   undoStack = undoStack.slice(-depth);
   redoStack = redoStack.slice(-depth);
@@ -4332,6 +4335,7 @@ function commitUndoCommand() {
 }
 
 function resetUndoHistory() {
+  if (isApplyingHistory) return; // drawing reloads triggered by undo/redo must not wipe the stacks
   undoStack = [];
   redoStack = [];
   undoPendingCommand = null;
@@ -4354,10 +4358,35 @@ function updateUndoRedoControls() {
   }
 }
 
+// Sheet-level metadata on the drawing record that sheet operations mutate.
+// The pdfBlob itself is intentionally NOT snapshotted (it never changes on
+// sheet delete — deleted pages are tracked via deletedPages indices).
+async function captureDrawingMeta(drawingIds) {
+  const meta = {};
+  for (const id of drawingIds) {
+    const d = await idbGet('drawings', id);
+    meta[id] = d ? {
+      pageCount: d.pageCount ?? null,
+      deletedPages: clonePlain(d.deletedPages || []),
+    } : null;
+  }
+  return meta;
+}
+
+async function restoreDrawingMeta(drawingId, meta) {
+  if (!meta) return;
+  const d = await idbGet('drawings', drawingId);
+  if (!d) return;
+  if (meta.pageCount != null) d.pageCount = meta.pageCount;
+  d.deletedPages = clonePlain(meta.deletedPages || []);
+  await idbPut('drawings', d);
+}
+
 async function restoreStoredDrawingSnapshot(snapshot) {
   const drawingIds = snapshot?.drawingIds || (snapshot?.drawingId ? [snapshot.drawingId] : []);
   if (drawingIds.length === 0) return;
   const nextByDrawing = snapshot.pageDataByDrawing || { [drawingIds[0]]: snapshot.pageData || [] };
+  let metaRestored = false;
   for (const drawingId of drawingIds) {
     const existing = await idbGetAllByIndex('pageData', 'drawingId', drawingId);
     const nextRows = nextByDrawing[drawingId] || [];
@@ -4366,15 +4395,25 @@ async function restoreStoredDrawingSnapshot(snapshot) {
       if (!nextIds.has(pd.id)) await idbDelete('pageData', pd.id);
     }
     for (const pd of nextRows) await idbPut('pageData', clonePlain(pd));
+    const meta = snapshot.drawingMetaByDrawing ? snapshot.drawingMetaByDrawing[drawingId] : null;
+    if (meta) { await restoreDrawingMeta(drawingId, meta); metaRestored = true; }
   }
-  if (drawingIds.map(String).includes(String(activeDrawingId))) {
-    const beforePage = currentPage;
-    await loadPageDataForDrawing(activeDrawingId);
-    if (String(beforePage) !== String(currentPage)) await renderPage();
-    drawMeasureOverlay();
-    updatePanel();
-    if (_activePanelTab === 'comp' && _compilerInited && sidePanel.classList.contains('open')) refreshCompiler();
+  if (currentRoute.view === 'viewer' && drawingIds.map(String).includes(String(activeDrawingId))) {
+    if (metaRestored) {
+      // Sheet structure changed (page count / deleted pages) — full viewer reload
+      await loadDrawingIntoViewer(activeProjectId, activeDrawingId);
+    } else {
+      const beforePage = currentPage;
+      await loadPageDataForDrawing(activeDrawingId);
+      if (String(beforePage) !== String(currentPage)) await renderPage();
+      drawMeasureOverlay();
+      updatePanel();
+      if (_activePanelTab === 'comp' && _compilerInited && sidePanel.classList.contains('open')) refreshCompiler();
+    }
     undoBaselineSnapshot = captureUndoSnapshot();
+  } else if (currentRoute.view === 'drawingManager' && currentRoute.projectId) {
+    // Refresh the drawing manager so restored sheets reappear
+    await ProjectShell.renderDrawingManager(currentRoute.projectId);
   }
 }
 
@@ -4416,13 +4455,15 @@ window.ISPlanHistory = {
     const drawingIds = Array.isArray(drawingId) ? drawingId.filter(Boolean) : [drawingId];
     const pageDataByDrawing = {};
     for (const id of drawingIds) pageDataByDrawing[id] = clonePlain(await idbGetAllByIndex('pageData', 'drawingId', id) || []);
-    return { label, drawingIds, before: { drawingIds, pageDataByDrawing } };
+    const drawingMetaByDrawing = await captureDrawingMeta(drawingIds);
+    return { label, drawingIds, before: { drawingIds, pageDataByDrawing, drawingMetaByDrawing } };
   },
   async commitStoredDrawingCommand(tx) {
     if (!tx || isApplyingHistory) return;
     const pageDataByDrawing = {};
     for (const id of tx.drawingIds || []) pageDataByDrawing[id] = clonePlain(await idbGetAllByIndex('pageData', 'drawingId', id) || []);
-    const after = { drawingIds: tx.drawingIds || [], pageDataByDrawing };
+    const drawingMetaByDrawing = await captureDrawingMeta(tx.drawingIds || []);
+    const after = { drawingIds: tx.drawingIds || [], pageDataByDrawing, drawingMetaByDrawing };
     if (snapshotEquals(tx.before, after)) return;
     pushUndoEntry({ type: 'stored', label: tx.label || 'Stored change', before: tx.before, after });
   },
@@ -4853,6 +4894,19 @@ viewer.addEventListener('wheel', (e) => {
 
 // Keyboard shortcuts
 window.addEventListener('keydown', (e) => {
+  // Ctrl/Cmd+Z in the drawing manager: undo stored operations (e.g. sheet delete).
+  // Only stored-type entries are safe outside the viewer — canvas snapshots need the viewer live.
+  if (currentRoute.view === 'drawingManager' && (e.ctrlKey || e.metaKey) && !/^(input|textarea|select)$/i.test(e.target.tagName || '')) {
+    const mgrKey = String(e.key || '').toLowerCase();
+    if (mgrKey === 'z' && !e.shiftKey) {
+      if (undoStack.length && undoStack[undoStack.length - 1].type === 'stored') { e.preventDefault(); undoLastCommand(); }
+      return;
+    }
+    if (mgrKey === 'y' || (mgrKey === 'z' && e.shiftKey)) {
+      if (redoStack.length && redoStack[redoStack.length - 1].type === 'stored') { e.preventDefault(); redoLastCommand(); }
+      return;
+    }
+  }
   // Ctrl/Cmd+C/V: Copy/Paste — handle BEFORE input check so they work with panel focus
   if (currentRoute.view === 'viewer' && pdfDoc && (e.ctrlKey || e.metaKey)) {
     const key = String(e.key || '').toLowerCase();

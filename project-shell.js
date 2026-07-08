@@ -1253,8 +1253,16 @@ export function installProjectShell(ctx = {}) {
       return;
     }
     showConfirm(`Delete sheet ${pageNum} from "${drawingName}"? This will remove the page and any takeoff data on it.`, async () => {
+      const history = window.ISPlanHistory;
+      const tx = history && history.beginStoredDrawingCommand
+        ? await history.beginStoredDrawingCommand(`Delete sheet ${pageNum} (${drawingName})`, drawingId)
+        : null;
       await _deleteSheetFromDrawing(drawingId, pageNum);
       renderDrawingManager(currentManagerProjectId);
+      if (tx && history.commitStoredDrawingCommand) {
+        await history.commitStoredDrawingCommand(tx);
+        showToast(`Sheet ${pageNum} deleted — Ctrl+Z to undo`);
+      }
     });
   };
   
