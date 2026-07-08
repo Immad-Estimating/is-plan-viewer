@@ -740,6 +740,7 @@
     <span class="page-name-editable" id="pageName" title="Click to name this page"></span>
     <button onclick="nextPage()" title="Next Page">▶</button>
     <button onclick="deleteCurrentSheet()" title="Delete this sheet" style="font-size:12px;padding:4px 8px;color:#a0a0c0">🗑️</button>
+    <button id="compareBtn" onclick="toggleCompareOverlay()" title="Compare sheets — overlay another drawing/revision (red = this sheet, blue = comparison)" class="tool-has-tip">⧉ Compare<span class="tool-tip">Sheet Compare<br>Overlay a revision to spot changes<br>Red = this sheet only<br>Blue = comparison only<br>Alt+Arrows = nudge alignment</span></button>
     <div class="separator"></div>
     <button id="undoBtn" onclick="undoLastCommand()" title="Undo (Ctrl+Z)" disabled>Undo</button>
     <button id="redoBtn" onclick="redoLastCommand()" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo</button>
@@ -1200,6 +1201,7 @@ import { installProjectShell } from './project-shell.js';
 import { installBackupRestore } from './backup-restore.js';
 import { installCommandRoll } from './command-roll.js';
 import { installConnectorStandards } from './connector-standards.js?v=flex-image-preview';
+import { installCompareOverlay } from './compare-overlay.js';
 import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerOptionByThickness, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, LABOR_RATES, LABOR_DEFAULT_RATE, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, loadLaborDefaults, loadHangerDefaults, loadTurningVaneDefaults, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, saveConnectorDefaultsOverride, getFlexMaterialCostPerFt, getFlexPriceBookKey, getRectDuctPerimeterLaborKey, findMinWidthClass } from './price-defaults.js';
 import { calculateSqwingVaneAssemblyCost, computeSquareThroatVaneCount } from './turning-vane-rules.js';
 import { drawSqwingTurningVanesStack } from './sqwing-vane-graphics.js';
@@ -2918,6 +2920,17 @@ const ConnectorStandards = installConnectorStandards({
   escapeHtml,
 });
 
+const CompareOverlay = installCompareOverlay({
+  idbGet,
+  idbGetAllByIndex,
+  pdfjsLib,
+  escapeHtml,
+  showToast,
+  getViewerState: () => ({ activeProjectId, activeDrawingId, currentPage }),
+  requestRender: () => { if (pdfDoc) renderPage(); },
+});
+window.toggleCompareOverlay = function() { if (pdfDoc) CompareOverlay.toggle(); };
+
 const priceBookCache = new Proxy({}, {
   get: function(_target, prop) {
     const cache = PriceBook.getCache();
@@ -3329,6 +3342,7 @@ async function loadDrawingIntoViewer(projectId, drawingId) {
     // Load page data
     await loadPageDataForDrawing(drawingId);
     resetUndoHistory();
+    CompareOverlay.reset();
 
     // Load PDF from blob
     const arrayBuffer = await drawing.pdfBlob.arrayBuffer();
@@ -8422,7 +8436,19 @@ function _logicalToOrigPage(logicalPage) {
   return orig;
 }
 
-async function renderPage() {
+// Serialize page renders: overlapping async renders on the same canvas corrupt
+// each other (PDF.js re-entrancy). Rapid page flips queue up; stale ones skip.
+let _renderSeq = 0;
+let _renderChain = Promise.resolve();
+function renderPage() {
+  const seq = ++_renderSeq;
+  _renderChain = _renderChain
+    .then(() => { if (seq === _renderSeq) return _renderPageInner(); })
+    .catch(e => console.error('[viewer] renderPage failed:', e));
+  return _renderChain;
+}
+
+async function _renderPageInner() {
   if (!pdfDoc) return;
   const origPage = _logicalToOrigPage(currentPage);
   const page = await pdfDoc.getPage(origPage);
@@ -8432,6 +8458,7 @@ async function renderPage() {
   baseScale = 2;
 
   await page.render({ canvasContext: ctx, viewport }).promise;
+  await CompareOverlay.compositeIfActive(ctx, canvas);
 
   const logicalTotal = pdfDoc.numPages - (window._activeDeletedPages || []).length;
   document.getElementById('pageInfo').textContent = `${currentPage} / ${logicalTotal}`;
