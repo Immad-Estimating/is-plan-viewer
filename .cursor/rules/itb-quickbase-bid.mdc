@@ -1,0 +1,15 @@
+---
+description: ITB → Quickbase bid uploads for Reeis table bkkh6iiww — use itb-quickbase-bid-agent skill and upload script
+globs: itb-qb-bridge.js,scripts/upload-quickbase-bid.mjs,project-shell.js
+alwaysApply: false
+---
+
+# ITB → Quickbase bid work
+
+When the user mentions ITB, Building Connected, Quickbase bid create, or upload failures on table `bkkh6iiww`:
+
+1. Read `.cursor/skills/itb-quickbase-bid-agent/SKILL.md` and `.cursor/skills/quickbase-api/SKILL.md`.
+2. Prefer **`scripts/upload-quickbase-bid.mjs`** (no Gemini) over the in-app Gemini chat when API keys are expired.
+3. Never POST Quickbase fields with `mode` formula, lookup, or summary.
+4. Enforce exact multiselect choices and user emails per field type.
+5. Required field: **Bid Name**. Defaults: Company `IS Mechanical`, Bid Type `Commercial`, Stage `Opportunity Created`.

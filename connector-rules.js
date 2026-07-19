@@ -5,6 +5,11 @@ function toNumber(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** Pipe takeoff must never use duct Connector Standards (mastic/cleats/tape). */
+export function isPipeConnectorItem(item = {}) {
+  return !!(item.pipe || item.pipeFitting || item.autoPipeElbow);
+}
+
 export function parseConnectorSize(sizeA, sizeB) {
   const rawA = String(sizeA || '').trim().toLowerCase();
   const rawB = String(sizeB || '').trim().toLowerCase();
@@ -54,6 +59,7 @@ function getRuleJointLengthFt(rule = {}, item = {}, shape = inferConnectorShape(
 }
 
 export function getConnectorJointCount(item = {}, defaults = CONNECTOR_DEFAULTS) {
+  if (isPipeConnectorItem(item)) return 0;
   if (item.kind === 'duct' || item.duct) {
     const duct = item.duct || item;
     const ductRules = defaults.jointCountDefaults && defaults.jointCountDefaults.duct;
@@ -200,6 +206,7 @@ export function formatConnectorLaborCategorySummary(catHrs = {}, digits = 3) {
 }
 
 export function calculateConnectorApplicationsForItem(item = {}, defaults = CONNECTOR_DEFAULTS, options = {}) {
+  if (isPipeConnectorItem(item)) return [];
   const standard = options.standard || getActiveStandard(defaults);
   if (!standard || !Array.isArray(standard.rules)) return [];
 
@@ -272,6 +279,7 @@ export function calculateConnectorApplicationsForTakeoff(takeoff = {}, defaults 
     }, defaults, options));
   }
   for (const f of takeoff.fittings || []) {
+    if (isPipeConnectorItem(f)) continue;
     rows.push(...calculateConnectorApplicationsForItem({ ...f, kind: 'fitting' }, defaults, options));
   }
   return rows;

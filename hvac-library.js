@@ -127,6 +127,13 @@ function injectCSS() {
   font-size: 9px; padding: 2px 6px; border-radius: 8px; background: #0f3460;
   color: #a0a0c0; white-space: nowrap;
 }
+.hvac-lib-card-actions {
+  display: flex; gap: 4px; flex-shrink: 0; align-items: center;
+}
+.hvac-lib-card-actions .hvac-lib-btn {
+  padding: 4px 8px; font-size: 10px; white-space: nowrap;
+}
+.hvac-lib-btn-place { background: #4dabf7; color: #1a1a2e; }
 .hvac-lib-pricing { font-size: 11px; color: #00ff88; }
 
 /* Expanded card detail */
@@ -465,11 +472,57 @@ function _renderRadarSVG(breakdown, applicableKeys) {
   return svg;
 }
 
+// ── Duct connection helpers ─────────────────────────────────────────
+const DUCT_CONNECTION_CATEGORIES = new Set([
+  'equipment', 'fan', 'terminal', 'energy-recovery', 'makeup-air', 'heating',
+]);
+
+const DUCT_SIZE_DATALIST = [
+  '12x8', '16x8', '20x10', '24x12', '24x16', '28x14', '30x16', '32x18', '36x24', '40x20',
+  '6"', '8"', '10"', '12"', '14"', '16"', '18"', '20"', '22"', '24"',
+];
+
+/** Normalize SA/RA to "24x12" (rect) or "14\"" (round). Empty → null. */
+function normalizeDuctConnectionSize(v) {
+  if (v == null) return null;
+  let s = String(v).trim();
+  if (!s || s.toLowerCase() === 'null' || s === '—') return null;
+  const rect = s.match(/^(\d+)\s*[xX×]\s*(\d+)\s*"?$/);
+  if (rect) return rect[1] + 'x' + rect[2];
+  const round = s.match(/^(\d+(?:\.\d+)?)\s*(?:"|in(?:ch(?:es)?)?)?$/i) || s.match(/^(\d+)\s*$/);
+  if (round) {
+    const d = Math.round(parseFloat(round[1]));
+    return d > 0 ? d + '"' : null;
+  }
+  return s;
+}
+
+function _showDuctConnections(cat) {
+  return DUCT_CONNECTION_CATEGORIES.has(cat || 'equipment');
+}
+
+function _ensureDuctDatalist(panel) {
+  if (panel.querySelector('#hvac-lib-duct-datalist')) return;
+  const dl = _el('datalist', { id: 'hvac-lib-duct-datalist' });
+  DUCT_SIZE_DATALIST.forEach((v) => dl.appendChild(_el('option', { value: v })));
+  panel.appendChild(dl);
+}
+
+function _wireDuctSizeInput(inp) {
+  inp.setAttribute('list', 'hvac-lib-duct-datalist');
+  inp.addEventListener('blur', () => {
+    const n = normalizeDuctConnectionSize(inp.value);
+    inp.value = n || '';
+  });
+}
+
 // ── Utility helpers ───────────────────────────────────────────────────
 function _norm(s) { return (s || '').toLowerCase().trim(); }
 function _specSummary(entry) {
   const parts = [];
   if (entry.specs?.tonnage) parts.push(entry.specs.tonnage + ' ton');
+  if (entry.specs?.supplyDuct) parts.push('SA ' + entry.specs.supplyDuct);
+  if (entry.specs?.returnDuct) parts.push('RA ' + entry.specs.returnDuct);
   if (entry.specs?.cfm) parts.push(entry.specs.cfm.toLocaleString() + ' CFM');
   if (entry.specs?.size) parts.push(entry.specs.size);
   if (entry.specs?.heating) parts.push(entry.specs.heating);
@@ -576,6 +629,7 @@ const HVACLibrary = {
   async init() {
     await _openDB();
     await _ensureLaborDefaults();
+    _ensureDuctDatalist(document.body);
   },
 
   // ── CRUD ──────────────────────────────────────────────
@@ -735,6 +789,11 @@ const HVACLibrary = {
         mca: item.mca ?? item.specs?.mca ?? null,
         mocp: item.mocp ?? item.specs?.mocp ?? null,
         size: item.size ?? item.specs?.size ?? null,
+        supplyDuct: item.supplyDuct ?? item.specs?.supplyDuct ?? null,
+        returnDuct: item.returnDuct ?? item.specs?.returnDuct ?? null,
+        ductSourceSupply: item.ductSourceSupply ?? item.specs?.ductSourceSupply ?? null,
+        ductSourceReturn: item.ductSourceReturn ?? item.specs?.ductSourceReturn ?? null,
+        ductSourceUrl: item.ductSourceUrl ?? item.specs?.ductSourceUrl ?? null,
       },
       pricing: { materialCost: 0, laborHrs, laborRate: null, laborBreakdown },
       notes: techNote,
@@ -743,6 +802,8 @@ const HVACLibrary = {
       usageCount: 0,
     };
   },
+
+  normalizeDuctConnectionSize,
 
   // ── Stats ─────────────────────────────────────────────
   async incrementUsage(id) {
@@ -753,11 +814,15 @@ const HVACLibrary = {
   },
 
   // ── UI: Library Browser Panel ─────────────────────────
-  renderLibraryPanel(container) {
+  // callbacks: { onAddToInsert(entry), onPlace(entry) } — wired from project shell
+  renderLibraryPanel(container, callbacks = {}) {
     injectCSS();
     container.innerHTML = '';
     const panel = _el('div', { className: 'hvac-lib-panel' });
     container.appendChild(panel);
+
+    const { onAddToInsert, onPlace } = callbacks;
+    const hasInsertActions = typeof onAddToInsert === 'function' || typeof onPlace === 'function';
 
     let activeCat = 'equipment';
     let searchTerm = '';
@@ -767,6 +832,7 @@ const HVACLibrary = {
     const render = async () => {
       try { allEntries = await this.getAll(); } catch { allEntries = []; }
       panel.innerHTML = '';
+      _ensureDuctDatalist(panel);
 
       // Category counts
       const catCounts = {};
@@ -850,10 +916,28 @@ const HVACLibrary = {
           }
           header.appendChild(left);
 
-          // Right: usage badge
-          if (entry.usageCount > 0) {
-            header.appendChild(_el('span', { className: 'hvac-lib-badge' }, `Used ${entry.usageCount}×`));
+          // Right: insert actions + usage badge
+          const right = _el('div', { className: 'hvac-lib-card-actions' });
+          if (hasInsertActions) {
+            if (typeof onAddToInsert === 'function') {
+              right.appendChild(_el('button', {
+                className: 'hvac-lib-btn hvac-lib-btn-secondary',
+                title: 'Add to project Insert palette',
+                onClick: (ev) => { ev.stopPropagation(); onAddToInsert(entry); },
+              }, 'Insert'));
+            }
+            if (typeof onPlace === 'function') {
+              right.appendChild(_el('button', {
+                className: 'hvac-lib-btn hvac-lib-btn-place',
+                title: 'Add to Insert and place on takeoff',
+                onClick: (ev) => { ev.stopPropagation(); onPlace(entry); },
+              }, 'Place'));
+            }
           }
+          if (entry.usageCount > 0) {
+            right.appendChild(_el('span', { className: 'hvac-lib-badge' }, `Used ${entry.usageCount}×`));
+          }
+          header.appendChild(right);
 
           card.appendChild(header);
           header.addEventListener('click', () => {
@@ -906,10 +990,20 @@ const HVACLibrary = {
               specFields.push(['MCA', 'specs.mca', entry.specs?.mca ?? '']);
               specFields.push(['MOCP', 'specs.mocp', entry.specs?.mocp ?? '']);
             }
-            specFields.forEach(([label, path, value]) => {
+            if (_showDuctConnections(cat)) {
+              specFields.push(['Supply Air (SA)', 'specs.supplyDuct', entry.specs?.supplyDuct || '', '24x12 or 14"']);
+              specFields.push(['Return Air (RA)', 'specs.returnDuct', entry.specs?.returnDuct || '', '24x16 or 12"']);
+            }
+            specFields.forEach(([label, path, value, placeholder]) => {
               const w = _el('div');
               w.appendChild(_el('label', {}, label));
-              const inp = _el('input', { type: 'text', value: value ?? '' });
+              const inp = _el('input', {
+                type: 'text',
+                value: value ?? '',
+                placeholder: placeholder || '',
+                title: path.includes('Duct') ? 'Rectangular 24x12 or round 14"' : '',
+              });
+              if (path === 'specs.supplyDuct' || path === 'specs.returnDuct') _wireDuctSizeInput(inp);
               inputs[path] = inp;
               w.appendChild(inp);
               specGrid.appendChild(w);
@@ -1070,35 +1164,54 @@ const HVACLibrary = {
             // ── Action buttons ──
             const actions = _el('div', { className: 'hvac-lib-detail-actions', style: { marginTop: '12px' } });
 
+            const _snapshotFromInputs = () => {
+              const updated = { ...entry };
+              updated.tag = inputs['tag'].value;
+              updated.type = inputs['type'].value;
+              updated.manufacturer = inputs['manufacturer'].value || null;
+              updated.model = inputs['model'].value || null;
+              updated.specs = {
+                ...entry.specs,
+                tonnage: parseFloat(inputs['specs.tonnage']?.value) || null,
+                cfm: parseFloat(inputs['specs.cfm']?.value) || null,
+                voltage: inputs['specs.voltage']?.value || null,
+                heating: inputs['specs.heating']?.value || null,
+                refrigerant: inputs['specs.refrigerant']?.value || null,
+                mca: parseFloat(inputs['specs.mca']?.value) || null,
+                mocp: parseFloat(inputs['specs.mocp']?.value) || null,
+                size: inputs['specs.size']?.value || null,
+                supplyDuct: normalizeDuctConnectionSize(inputs['specs.supplyDuct']?.value),
+                returnDuct: normalizeDuctConnectionSize(inputs['specs.returnDuct']?.value),
+              };
+              const newBreakdown = { ...liveBd };
+              const totalHrs = _getTotalBreakdownHrs(newBreakdown);
+              updated.pricing = {
+                materialCost: parseFloat((inputs['pricing.materialCost'].value || '').replace(/[\$,]/g, '')) || 0,
+                laborHrs: totalHrs,
+                laborRate: parseFloat((inputs['pricing.laborRate'].value || '').replace('$','')) || null,
+                laborBreakdown: newBreakdown,
+              };
+              updated.notes = inputs['notes'].value || '';
+              return updated;
+            };
+
+            if (typeof onAddToInsert === 'function') {
+              actions.appendChild(_el('button', {
+                className: 'hvac-lib-btn hvac-lib-btn-secondary',
+                onClick: () => onAddToInsert(_snapshotFromInputs()),
+              }, 'Add to Insert'));
+            }
+            if (typeof onPlace === 'function') {
+              actions.appendChild(_el('button', {
+                className: 'hvac-lib-btn hvac-lib-btn-place',
+                onClick: () => onPlace(_snapshotFromInputs()),
+              }, 'Place on Plan'));
+            }
+
             const saveBtn = _el('button', {
               className: 'hvac-lib-btn hvac-lib-btn-primary',
               onClick: async () => {
-                const updated = { ...entry };
-                updated.tag = inputs['tag'].value;
-                updated.type = inputs['type'].value;
-                updated.manufacturer = inputs['manufacturer'].value || null;
-                updated.model = inputs['model'].value || null;
-                updated.specs = {
-                  tonnage: parseFloat(inputs['specs.tonnage']?.value) || null,
-                  cfm: parseFloat(inputs['specs.cfm']?.value) || null,
-                  voltage: inputs['specs.voltage']?.value || null,
-                  heating: inputs['specs.heating']?.value || null,
-                  refrigerant: inputs['specs.refrigerant']?.value || null,
-                  mca: parseFloat(inputs['specs.mca']?.value) || null,
-                  mocp: parseFloat(inputs['specs.mocp']?.value) || null,
-                  size: inputs['specs.size']?.value || null,
-                };
-                // Read from liveBd (always current) rather than DOM inputs
-                const newBreakdown = { ...liveBd };
-                const totalHrs = _getTotalBreakdownHrs(newBreakdown);
-                updated.pricing = {
-                  materialCost: parseFloat((inputs['pricing.materialCost'].value || '').replace(/[\$,]/g, '')) || 0,
-                  laborHrs: totalHrs,
-                  laborRate: parseFloat((inputs['pricing.laborRate'].value || '').replace('$','')) || null,
-                  laborBreakdown: newBreakdown,
-                };
-                updated.notes = inputs['notes'].value || '';
-                await HVACLibrary.save(updated);
+                await HVACLibrary.save(_snapshotFromInputs());
                 render();
               },
             }, 'Save');
@@ -1133,7 +1246,10 @@ const HVACLibrary = {
               category: activeCat,
               manufacturer: null,
               model: null,
-              specs: { tonnage: null, cfm: null, heating: null, voltage: null, refrigerant: null, mca: null, mocp: null, size: null },
+              specs: {
+                tonnage: null, cfm: null, heating: null, voltage: null, refrigerant: null,
+                mca: null, mocp: null, size: null, supplyDuct: null, returnDuct: null,
+              },
               pricing: { materialCost: 0, laborHrs: 0, laborRate: null, laborBreakdown: {} },
               notes: '',
               createdAt: Date.now(),
@@ -1161,7 +1277,7 @@ const HVACLibrary = {
     const panel = _el('div', { className: 'hvac-match-panel' });
     container.appendChild(panel);
 
-    const { onLink, onCreateNew, onSkip } = callbacks;
+    const { onLink, onCreateNew, onSkip, onDismiss, onUndoImport } = callbacks;
     const resolved = new Set(); // track resolved indices
 
     // Header summary
@@ -1269,6 +1385,10 @@ const HVACLibrary = {
         if (extracted.voltage) detailParts.push(extracted.voltage);
         if (extracted.heating) detailParts.push(extracted.heating);
         if (extracted.size) detailParts.push(extracted.size);
+        const saD = extracted.supplyDuct ?? extracted.specs?.supplyDuct;
+        const raD = extracted.returnDuct ?? extracted.specs?.returnDuct;
+        if (saD) detailParts.push('SA ' + saD);
+        if (raD) detailParts.push('RA ' + raD);
         if (detailParts.length > 0) {
           expand.appendChild(_el('div', {
             style: { fontSize: '11px', color: '#a0a0c0', marginBottom: '8px' },
@@ -1490,6 +1610,23 @@ const HVACLibrary = {
         renderRows();
       },
     }, 'Save All New'));
+
+    if (onUndoImport) {
+      bulk.appendChild(_el('button', {
+        className: 'hvac-lib-btn hvac-lib-btn-secondary',
+        style: { color: '#e94560', borderColor: '#e94560' },
+        onClick: () => onUndoImport(),
+      }, 'Undo tags'));
+    }
+
+    bulk.appendChild(_el('button', {
+      className: 'hvac-lib-btn hvac-lib-btn-secondary',
+      style: { marginLeft: onUndoImport ? '0' : 'auto', color: '#a0a0c0' },
+      onClick: () => {
+        container.innerHTML = '';
+        onDismiss?.();
+      },
+    }, 'Hide'));
 
     panel.appendChild(bulk);
   },

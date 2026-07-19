@@ -6,11 +6,16 @@
 // Zero dependency on index.html internals — reads from IndexedDB.
 // =====================================================
 
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, getLinerMaterialCostPerSF, getLinerOptionByThickness, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, normalizeDuctRunLaborRates, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, getFlexMaterialCostPerFt, getFlexPriceBookKey, findFlexConnMinWidthClass, findMinWidthClass, normalizeFlexConnMinWidthKey, loadConnectorDefaults, loadInsulationDefaults, loadLinerDefaults, loadHangerDefaults, loadTurningVaneDefaults, loadCompanyLaborDefaults, getCompanyMaterialCost, loadCompanyMaterialDefaults, getHangerMaterialUnit, getHangerLaborUnit, getHangerLaborMultiplier, sumHangerLaborCategoryHours } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_SA, calcRectFittingSA, RECT_MIN_WIDTH_CLASSES, RECT_PERIM_CLASSES, SHOP_DEFAULTS, DUCT_WEIGHT_PER_LF, getLinerMaterialCostPerSF, getLinerOptionByThickness, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, PIPE_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, normalizeDuctRunLaborRates, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, getFlexMaterialCostPerFt, getFlexPriceBookKey, findFlexConnMinWidthClass, findMinWidthClass, normalizeFlexConnMinWidthKey, loadConnectorDefaults, loadPipeJointDefaults, loadInsulationDefaults, loadLinerDefaults, loadHangerDefaults, loadTurningVaneDefaults, loadCompanyLaborDefaults, getCompanyMaterialCost, loadCompanyMaterialDefaults, getHangerMaterialUnit, getHangerLaborUnit, getHangerLaborMultiplier, sumHangerLaborCategoryHours, getPipeMaterialCostPerFt, getPipeFittingCost, pipeRunPriceBookKey, pipeFittingPriceBookKey, pipeLaborFamily, stripPipeSpecInfix, getPipeJointApplications, normalizePipeCopperType, normalizePipeMaterial, pipeCopperTypeLabel, pipeMaterialLabel, normalizePipeService, pipeServicePrimaryLaborCat, pipeServicePhase, pipeServiceLabel, remapPipeLaborBreakdownByService } from './price-defaults.js';
+import { pipeElbowLabel } from './pipe-run.js';
 import { calculateSqwingVaneAssemblyCost } from './turning-vane-rules.js';
 import { exportTakeoffExcel, exportTakeoffPrint } from './export-reports.js';
 import { calculateConnectorApplicationsForItem, getConnectorJointCount } from './connector-rules.js';
 import { calculateInsulationBundleForItem, getInsulationPriceBookLaborKey, resolveFittingInsulationBasis } from './insulation-rules.js';
+import {
+  resolveFixtureConnectionBom,
+  fixtureConnectionDisplayName,
+} from './fixture-connections.js';
 import {
   resolveRectDuctDimensionSet,
   resolveRectDuctDimensionSetFromSizes,
@@ -493,6 +498,10 @@ function _laborDefaultFallback(baseKey, catKey) {
   // 3. JSON defaults
   if (!LABOR_DEFAULTS) return 0;
   if (LABOR_DEFAULTS[baseKey] && LABOR_DEFAULTS[baseKey][catKey] != null) return LABOR_DEFAULTS[baseKey][catKey];
+  const pipeSolid = stripPipeSpecInfix(baseKey);
+  if (pipeSolid !== baseKey && LABOR_DEFAULTS[pipeSolid] && LABOR_DEFAULTS[pipeSolid][catKey] != null) {
+    return LABOR_DEFAULTS[pipeSolid][catKey];
+  }
   const baseOnly = baseKey.replace(/-(mw)?\d+(x\d+)?$/, '');
   if (baseOnly !== baseKey && LABOR_DEFAULTS[baseOnly] && LABOR_DEFAULTS[baseOnly][catKey] != null) return LABOR_DEFAULTS[baseOnly][catKey];
   return 0;
@@ -946,10 +955,152 @@ function buildConnectorRows(applications, context, labRate, item) {
 
 function addConnectorRows(rows, item, context, labRate, options) {
   if (!CONNECTOR_DEFAULTS.takeoffDefaults || CONNECTOR_DEFAULTS.takeoffDefaults.showInCompiler === false) return;
+  if (item && (item.pipe || item.pipeFitting || item.autoPipeElbow)) return;
   const shape = inferConnectorShapeForItem(item);
   const mergedOptions = { ...(options || {}), ...getSlipDriveConnectorOptions(item, shape) };
   const apps = calculateConnectorApplicationsForItem(item, CONNECTOR_DEFAULTS, mergedOptions);
   if (apps.length > 0) rows.push(...buildConnectorRows(apps, context, labRate, item));
+}
+
+/**
+ * Explode a fixture_connection placement into individual Price Book lines
+ * (pipe LF, fittings EA, install labor) — same idea as hanger assemblies.
+ */
+function pushFixtureConnectionCompilerRows(f, ctx) {
+  const { page, drawingId, drawingName, labRate, rows } = ctx;
+  const material = normalizePipeMaterial(f.material || 'pvc');
+  const copperType = material === 'copper-hard'
+    ? normalizePipeCopperType(f.copperType || 'type-l')
+    : null;
+  const pipeService = normalizePipeService(
+    f.fixtureService || f.service || f.pipeService || 'condensate'
+  );
+  const primaryCat = pipeServicePrimaryLaborCat(pipeService);
+  const phase = f.phase || pipeServicePhase(pipeService);
+  const assemblyName = fixtureConnectionDisplayName(f);
+
+  const bom = resolveFixtureConnectionBom(f.fixtureConnectionId, {
+    sizeKey: f.sizeKey || f.sizeA || '3/4',
+    material,
+    copperType,
+    priceBookCache: _priceBookCache,
+    laborRate: labRate,
+    getLaborBreakdown: (key) => getPriceBookLaborBreakdown(key),
+  });
+
+  for (const line of bom) {
+    const remapped = remapPipeLaborBreakdownByService(line.laborCatHrs || {}, pipeService);
+    const fitCatHrs = {};
+    const fitCatCost = {};
+    let fitAssigned = 'unassigned';
+    for (const catKey of PIPE_RUN_LABOR_CATEGORY_KEYS) {
+      const cat = LABOR_CATEGORIES.find((c) => c.key === catKey);
+      if (!cat) continue;
+      const catHrs = remapped[catKey] || 0;
+      fitCatHrs[catKey] = catHrs;
+      fitCatCost[catKey] = catHrs * labRate;
+      if (catHrs > 0 && fitAssigned === 'unassigned') fitAssigned = cat.label;
+    }
+    if ((fitCatHrs[primaryCat] || 0) > 0) {
+      const pc = LABOR_CATEGORIES.find((c) => c.key === primaryCat);
+      if (pc) fitAssigned = pc.label;
+    }
+    const fitLaborHrs = PIPE_RUN_LABOR_CATEGORY_KEYS.reduce((s, k) => s + (fitCatHrs[k] || 0), 0);
+    const fitLaborCost = fitLaborHrs * labRate;
+    const fitMat = Number(line.materialCost) || 0;
+    const fitTotal = fitMat + fitLaborCost;
+    const sz = line.sizeKey || f.sizeKey || '?';
+    const sizeLabel = sz ? String(sz) + (String(sz).endsWith('"') ? '' : '"') : '?';
+
+    let itemType = 'Fixture Part';
+    let shape = line.label || 'Part';
+    let lengthFt = 0;
+    if (line.kind === 'pipe') {
+      itemType = 'Pipe Run';
+      shape = `${assemblyName} · ${line.label}`;
+      lengthFt = Number(line.qty) || 0;
+    } else if (line.kind === 'fitting') {
+      itemType = 'Pipe Fitting';
+      shape = `${assemblyName} · ${line.label}`;
+    } else if (line.kind === 'labor') {
+      itemType = 'Fixture Connection';
+      shape = line.label || assemblyName;
+    }
+
+    rows.push({
+      _itemType: itemType,
+      _size: sizeLabel,
+      _sizeInternal: sz || '?',
+      _sizeTrue: sz || '?',
+      _shape: shape,
+      _page: page, _drawingId: drawingId, _drawingName: drawingName,
+      _lengthFt: lengthFt, _matCost: fitMat, _laborHrs: fitLaborHrs,
+      _laborCost: fitLaborCost, _totalCost: fitTotal,
+      _laborCatHrs: fitCatHrs, _laborCatCost: fitCatCost, _laborCatLabel: fitAssigned,
+      _hasOverride: false, _overrides: {},
+      _orig_laborHrs: fitLaborHrs, _orig_materialCost: fitMat,
+      _orig_laborCost: fitLaborCost, _orig_totalCost: fitTotal, _orig_lengthFt: lengthFt,
+      _orig_laborCatHrs: { ...fitCatHrs },
+      phase, costGroup: f.costGroup || null, gauge: null,
+      systemSymbol: f.systemSymbol || null,
+      _sourceType: 'fitting', _sourceId: f.id,
+      _sourceMeasurementId: f.sourceMeasurementId != null ? f.sourceMeasurementId : null,
+      _fixtureConnectionId: f.fixtureConnectionId || null,
+      _fixturePartId: line.id || null,
+      _pipeService: pipeService,
+      _priceBookKey: line.priceBookKey || null,
+    });
+
+    // Solvent/joint consumables for fitting parts (same as free-place inserts)
+    if (line.kind === 'fitting' && line.fittingType) {
+      const jointApps = getPipeJointApplications(material, sz, line.fittingType);
+      for (const app of jointApps) {
+        const remappedJoint = remapPipeLaborBreakdownByService(app.laborCatHrs || {}, pipeService);
+        const jCatHrs = {};
+        const jCatCost = {};
+        let jAssigned = 'unassigned';
+        for (const catKey of PIPE_RUN_LABOR_CATEGORY_KEYS) {
+          const cat = LABOR_CATEGORIES.find((c) => c.key === catKey);
+          if (!cat) continue;
+          const catHrs = remappedJoint[catKey] || 0;
+          jCatHrs[catKey] = catHrs;
+          jCatCost[catKey] = catHrs * labRate;
+          if (catHrs > 0 && jAssigned === 'unassigned') jAssigned = cat.label;
+        }
+        if ((jCatHrs[primaryCat] || 0) > 0) {
+          const pc = LABOR_CATEGORIES.find((c) => c.key === primaryCat);
+          if (pc) jAssigned = pc.label;
+        }
+        const jLaborHrs = PIPE_RUN_LABOR_CATEGORY_KEYS.reduce((s, k) => s + (jCatHrs[k] || 0), 0);
+        const jLaborCost = jLaborHrs * labRate;
+        const jMat = app.materialCost || 0;
+        const jTotal = jMat + jLaborCost;
+        rows.push({
+          _itemType: 'Pipe Joint',
+          _size: sizeLabel,
+          _sizeInternal: sz || '?',
+          _sizeTrue: sz || '?',
+          _shape: `${assemblyName} · ${app.systemLabel || app.system} · ${app.label} (${app.sockets} sock.)`,
+          _page: page, _drawingId: drawingId, _drawingName: drawingName,
+          _lengthFt: 0, _matCost: jMat, _laborHrs: jLaborHrs,
+          _laborCost: jLaborCost, _totalCost: jTotal,
+          _laborCatHrs: jCatHrs, _laborCatCost: jCatCost, _laborCatLabel: jAssigned,
+          _hasOverride: false, _overrides: {},
+          _orig_laborHrs: jLaborHrs, _orig_materialCost: jMat,
+          _orig_laborCost: jLaborCost, _orig_totalCost: jTotal, _orig_lengthFt: 0,
+          _orig_laborCatHrs: { ...jCatHrs },
+          phase, costGroup: f.costGroup || 'pipe-joints', gauge: null,
+          systemSymbol: f.systemSymbol || null,
+          _sourceType: 'pipeJoint',
+          _sourceId: `fc:${f.id}:${line.id}:${app.key}`,
+          _pipeJointKey: app.key,
+          _pipeJointSystem: app.system,
+          _pipeService: pipeService,
+          _fixtureConnectionId: f.fixtureConnectionId || null,
+        });
+      }
+    }
+  }
 }
 
 function inferConnectorShapeForItem(item = {}) {
@@ -1297,6 +1448,214 @@ function normalizeRows(allPageData, drawingNames) {
       .map(f => String(f.sourceMeasurementId)));
 
     for (const m of (pd.measurements || [])) {
+      if (m.pipe) {
+        const lengthFt = m.distance ? (m.distance.value || 0) : 0;
+        const material = m.pipe.material || 'pvc';
+        const sizeKey = m.pipe.sizeKey || '';
+        const pipeService = normalizePipeService(m.pipe.service);
+        const copperType = material === 'copper-hard' || material === 'copper'
+          ? normalizePipeCopperType(m.pipe.copperType || 'type-l')
+          : null;
+        const runKey = pipeRunPriceBookKey(material, sizeKey, copperType);
+        const laborFamily = pipeLaborFamily(material);
+        const baseRunKey = 'pipe-' + laborFamily;
+        const familyRunKey = pipeRunPriceBookKey(laborFamily, sizeKey);
+        const typeLRunKey = copperType === 'type-m' ? pipeRunPriceBookKey(material, sizeKey, 'type-l') : null;
+        let matPerFt = m.materialCostPerFt != null
+          ? m.materialCostPerFt
+          : getPipeMaterialCostPerFt(material, sizeKey, _priceBookCache, copperType);
+        const rate = m.laborRate || labRate;
+        let laborBreakdown = getPriceBookLaborBreakdown(runKey);
+        if (Object.keys(laborBreakdown).length === 0 && typeLRunKey) {
+          laborBreakdown = getPriceBookLaborBreakdown(typeLRunKey);
+        }
+        if (Object.keys(laborBreakdown).length === 0) {
+          laborBreakdown = getPriceBookLaborBreakdown(familyRunKey);
+        }
+        if (Object.keys(laborBreakdown).length === 0) {
+          laborBreakdown = getPriceBookLaborBreakdown(baseRunKey);
+        }
+        // Material PB keys may park copper under `lineset`; re-bucket by pipe service.
+        laborBreakdown = remapPipeLaborBreakdownByService(laborBreakdown, pipeService);
+        const laborCatHrs = {};
+        const laborCatCost = {};
+        let assignedCat = 'unassigned';
+        for (const catKey of PIPE_RUN_LABOR_CATEGORY_KEYS) {
+          const cat = LABOR_CATEGORIES.find((c) => c.key === catKey);
+          if (!cat) continue;
+          const catHrs = (laborBreakdown[catKey] || 0) * lengthFt;
+          laborCatHrs[catKey] = catHrs;
+          laborCatCost[catKey] = catHrs * rate;
+          if (catHrs > 0 && assignedCat === 'unassigned') assignedCat = cat.label;
+        }
+        const primaryCat = pipeServicePrimaryLaborCat(pipeService);
+        if ((laborCatHrs[primaryCat] || 0) > 0) {
+          const pc = LABOR_CATEGORIES.find((c) => c.key === primaryCat);
+          if (pc) assignedCat = pc.label;
+        }
+        let laborHrs = PIPE_RUN_LABOR_CATEGORY_KEYS.reduce((s, k) => s + (laborCatHrs[k] || 0), 0);
+        if (laborHrs === 0) {
+          const labHrsPerFt = m.laborHrsPerFt || 0;
+          laborHrs = labHrsPerFt * lengthFt;
+          if (laborHrs > 0) {
+            const fb = m.phase || pipeServicePhase(pipeService);
+            laborCatHrs[fb] = laborHrs;
+            laborCatCost[fb] = laborHrs * rate;
+            const co = LABOR_CATEGORIES.find(c => c.key === fb);
+            assignedCat = co ? co.label : capitalize(fb);
+          }
+        }
+        let matCost = matPerFt * lengthFt;
+        const mOvr = m._overrides || {};
+        const origLaborHrs = laborHrs, origMatCost = matCost;
+        const origLaborCost = laborHrs * rate;
+        const origTotal = matCost + origLaborCost;
+        const origLaborCatHrs = { ...laborCatHrs };
+        if (mOvr.laborHrs != null) laborHrs = mOvr.laborHrs;
+        if (mOvr.materialCost != null) matCost = mOvr.materialCost;
+        for (const cat of LABOR_CATEGORIES) {
+          if (mOvr['laborCat_' + cat.key] != null) {
+            laborCatHrs[cat.key] = mOvr['laborCat_' + cat.key];
+            laborCatCost[cat.key] = mOvr['laborCat_' + cat.key] * rate;
+          }
+        }
+        const finalLaborCost = laborHrs * rate;
+        const finalTotal = (mOvr.totalCost != null) ? mOvr.totalCost : (matCost + finalLaborCost);
+        const hasOverride = Object.keys(mOvr).length > 0;
+        let matLabel = pipeMaterialLabel(material);
+        if (copperType) matLabel += ' · ' + pipeCopperTypeLabel(copperType);
+        const svcLabel = pipeServiceLabel(pipeService);
+        rows.push({
+          _itemType: 'Pipe Run',
+          _size: sizeKey ? sizeKey + '"' : '?',
+          _sizeInternal: sizeKey || '?',
+          _sizeTrue: sizeKey || '?',
+          _shape: matLabel + ' · ' + svcLabel,
+          _page: page, _drawingId: drawingId, _drawingName: drawingName,
+          _lengthFt: lengthFt, _matCost: matCost, _laborHrs: laborHrs,
+          _laborCost: finalLaborCost, _totalCost: finalTotal,
+          _laborCatHrs: laborCatHrs, _laborCatCost: laborCatCost, _laborCatLabel: assignedCat,
+          _hasOverride: hasOverride, _overrides: mOvr,
+          _orig_laborHrs: origLaborHrs, _orig_materialCost: origMatCost,
+          _orig_laborCost: origLaborCost, _orig_totalCost: origTotal, _orig_lengthFt: lengthFt,
+          _orig_laborCatHrs: origLaborCatHrs,
+          phase: m.phase || pipeServicePhase(pipeService),
+          costGroup: m.costGroup || null, gauge: null,
+          systemSymbol: m.systemSymbol || null,
+          _sourceType: 'measurement', _sourceId: m.id,
+          _pipeCopperType: copperType,
+          _pipeService: pipeService,
+        });
+
+        for (const pf of (m.pipeFittings || [])) {
+          const fitSize = pf.sizeKey || sizeKey;
+          const fitKey = pipeFittingPriceBookKey(material, pf.type, fitSize, copperType);
+          const familyFitKey = pipeFittingPriceBookKey(laborFamily, pf.type, fitSize);
+          const typeLFitKey = copperType === 'type-m'
+            ? pipeFittingPriceBookKey(material, pf.type, fitSize, 'type-l')
+            : null;
+          const baseFitKey = 'pipe-' + laborFamily + '-' + (pf.type || '90el');
+          let fitMat = getPipeFittingCost(material, pf.type, fitSize, _priceBookCache, copperType);
+          let fitBd = getPriceBookLaborBreakdown(fitKey);
+          if (Object.keys(fitBd).length === 0 && typeLFitKey) {
+            fitBd = getPriceBookLaborBreakdown(typeLFitKey);
+          }
+          if (Object.keys(fitBd).length === 0) fitBd = getPriceBookLaborBreakdown(familyFitKey);
+          if (Object.keys(fitBd).length === 0) fitBd = getPriceBookLaborBreakdown(baseFitKey);
+          fitBd = remapPipeLaborBreakdownByService(fitBd, pipeService);
+          const fitCatHrs = {};
+          const fitCatCost = {};
+          let fitAssigned = 'unassigned';
+          for (const catKey of PIPE_RUN_LABOR_CATEGORY_KEYS) {
+            const cat = LABOR_CATEGORIES.find((c) => c.key === catKey);
+            if (!cat) continue;
+            const catHrs = fitBd[catKey] || 0;
+            fitCatHrs[catKey] = catHrs;
+            fitCatCost[catKey] = catHrs * rate;
+            if (catHrs > 0 && fitAssigned === 'unassigned') fitAssigned = cat.label;
+          }
+          if ((fitCatHrs[primaryCat] || 0) > 0) {
+            const pc = LABOR_CATEGORIES.find((c) => c.key === primaryCat);
+            if (pc) fitAssigned = pc.label;
+          }
+          let fitLaborHrs = PIPE_RUN_LABOR_CATEGORY_KEYS.reduce((s, k) => s + (fitCatHrs[k] || 0), 0);
+          const fitLaborCost = fitLaborHrs * rate;
+          const fitTotal = fitMat + fitLaborCost;
+          let fitShape = pipeElbowLabel(pf.type);
+          if (copperType) fitShape += ' · ' + pipeCopperTypeLabel(copperType);
+          rows.push({
+            _itemType: 'Pipe Fitting',
+            _size: fitSize ? fitSize + '"' : '?',
+            _sizeInternal: fitSize || '?',
+            _sizeTrue: fitSize || '?',
+            _shape: fitShape,
+            _page: page, _drawingId: drawingId, _drawingName: drawingName,
+            _lengthFt: 0, _matCost: fitMat, _laborHrs: fitLaborHrs,
+            _laborCost: fitLaborCost, _totalCost: fitTotal,
+            _laborCatHrs: fitCatHrs, _laborCatCost: fitCatCost, _laborCatLabel: fitAssigned,
+            _hasOverride: false, _overrides: {},
+            _orig_laborHrs: fitLaborHrs, _orig_materialCost: fitMat,
+            _orig_laborCost: fitLaborCost, _orig_totalCost: fitTotal, _orig_lengthFt: 0,
+            _orig_laborCatHrs: { ...fitCatHrs },
+            phase: m.phase || pipeServicePhase(pipeService),
+            costGroup: m.costGroup || null, gauge: null,
+            systemSymbol: m.systemSymbol || null,
+            _sourceType: 'pipeDerived', _sourceId: m.id,
+            _vertexIndex: pf.vertexIndex,
+            _pipeCopperType: copperType,
+            _pipeService: pipeService,
+          });
+
+          // Plumbing joint consumables (solvent / solder) — never duct mastic
+          const jointApps = getPipeJointApplications(material, fitSize, pf.type);
+          for (const app of jointApps) {
+            const remappedJoint = remapPipeLaborBreakdownByService(app.laborCatHrs || {}, pipeService);
+            const jCatHrs = {};
+            const jCatCost = {};
+            let jAssigned = 'unassigned';
+            for (const catKey of PIPE_RUN_LABOR_CATEGORY_KEYS) {
+              const cat = LABOR_CATEGORIES.find((c) => c.key === catKey);
+              if (!cat) continue;
+              const catHrs = remappedJoint[catKey] || 0;
+              jCatHrs[catKey] = catHrs;
+              jCatCost[catKey] = catHrs * rate;
+              if (catHrs > 0 && jAssigned === 'unassigned') jAssigned = cat.label;
+            }
+            if ((jCatHrs[primaryCat] || 0) > 0) {
+              const pc = LABOR_CATEGORIES.find((c) => c.key === primaryCat);
+              if (pc) jAssigned = pc.label;
+            }
+            const jLaborHrs = PIPE_RUN_LABOR_CATEGORY_KEYS.reduce((s, k) => s + (jCatHrs[k] || 0), 0);
+            const jLaborCost = jLaborHrs * rate;
+            const jMat = app.materialCost || 0;
+            const jTotal = jMat + jLaborCost;
+            rows.push({
+              _itemType: 'Pipe Joint',
+              _size: fitSize ? fitSize + '"' : '?',
+              _sizeInternal: fitSize || '?',
+              _sizeTrue: fitSize || '?',
+              _shape: `${app.systemLabel || app.system} · ${app.label} (${app.sockets} sock.)`,
+              _page: page, _drawingId: drawingId, _drawingName: drawingName,
+              _lengthFt: 0, _matCost: jMat, _laborHrs: jLaborHrs,
+              _laborCost: jLaborCost, _totalCost: jTotal,
+              _laborCatHrs: jCatHrs, _laborCatCost: jCatCost, _laborCatLabel: jAssigned,
+              _hasOverride: false, _overrides: {},
+              _orig_laborHrs: jLaborHrs, _orig_materialCost: jMat,
+              _orig_laborCost: jLaborCost, _orig_totalCost: jTotal, _orig_lengthFt: 0,
+              _orig_laborCatHrs: { ...jCatHrs },
+              phase: m.phase || pipeServicePhase(pipeService),
+              costGroup: m.costGroup || 'pipe-joints', gauge: null,
+              systemSymbol: m.systemSymbol || null,
+              _sourceType: 'pipeJoint', _sourceId: `${m.id}:${pf.vertexIndex}:${app.key}`,
+              _vertexIndex: pf.vertexIndex,
+              _pipeJointKey: app.key,
+              _pipeJointSystem: app.system,
+              _pipeService: pipeService,
+            });
+          }
+        }
+        continue;
+      }
       if (!m.duct) continue;
       const isFlex = m.duct.type === 'flex';
       const dropFt = isFlex ? ((m.duct.dropInches || 0) / 12) : 0;
@@ -1482,6 +1841,138 @@ function normalizeRows(allPageData, drawingNames) {
     }
 
     for (const f of (pd.fittings || [])) {
+      // Canvas auto pipe elbows/tees are visual-only; cost from meas.pipeFittings (pipeDerived).
+      // Snapped manual inserts also live on meas.pipeFittings — skip here to avoid double-count.
+      if (f.autoPipeElbow || f.autoPipeTee) continue;
+      if (f.pipeFitting && f.sourceMeasurementId != null) continue;
+
+      // Fixture connections = predefined assemblies → explode to priced BOM parts
+      if (f.type === 'fixture_connection' || f.fixtureConnection) {
+        pushFixtureConnectionCompilerRows(f, {
+          page, drawingId, drawingName, labRate, rows,
+        });
+        continue;
+      }
+
+      // Free-place manual pipe inserts (not snapped to a run)
+      if (f.pipeFitting && (f.manualPipeInsert || f.manual)) {
+        const material = normalizePipeMaterial(f.material || 'pvc');
+        const pipeService = normalizePipeService(
+          f.service || f.pipeService || (f.phase === 'lineset' ? 'lineset' : 'condensate')
+        );
+        const primaryCat = pipeServicePrimaryLaborCat(pipeService);
+        const copperType = material === 'copper-hard'
+          ? normalizePipeCopperType(f.copperType || 'type-l')
+          : null;
+        const laborFamily = pipeLaborFamily(material);
+        const fitSize = f.sizeKey || f.sizeA || '?';
+        const fitKey = pipeFittingPriceBookKey(material, f.type, fitSize, copperType);
+        const familyFitKey = pipeFittingPriceBookKey(laborFamily, f.type, fitSize);
+        const typeLFitKey = copperType === 'type-m'
+          ? pipeFittingPriceBookKey(material, f.type, fitSize, 'type-l')
+          : null;
+        const baseFitKey = 'pipe-' + laborFamily + '-' + (f.type || '90el');
+        let fitMat = f.materialCost != null
+          ? f.materialCost
+          : getPipeFittingCost(material, f.type, fitSize, _priceBookCache, copperType);
+        let fitBd = getPriceBookLaborBreakdown(fitKey);
+        if (Object.keys(fitBd).length === 0 && typeLFitKey) {
+          fitBd = getPriceBookLaborBreakdown(typeLFitKey);
+        }
+        if (Object.keys(fitBd).length === 0) fitBd = getPriceBookLaborBreakdown(familyFitKey);
+        if (Object.keys(fitBd).length === 0) fitBd = getPriceBookLaborBreakdown(baseFitKey);
+        fitBd = remapPipeLaborBreakdownByService(fitBd, pipeService);
+        const fitCatHrs = {};
+        const fitCatCost = {};
+        let fitAssigned = 'unassigned';
+        for (const catKey of PIPE_RUN_LABOR_CATEGORY_KEYS) {
+          const cat = LABOR_CATEGORIES.find((c) => c.key === catKey);
+          if (!cat) continue;
+          const catHrs = fitBd[catKey] || 0;
+          fitCatHrs[catKey] = catHrs;
+          fitCatCost[catKey] = catHrs * labRate;
+          if (catHrs > 0 && fitAssigned === 'unassigned') fitAssigned = cat.label;
+        }
+        if ((fitCatHrs[primaryCat] || 0) > 0) {
+          const pc = LABOR_CATEGORIES.find((c) => c.key === primaryCat);
+          if (pc) fitAssigned = pc.label;
+        }
+        let fitLaborHrs = PIPE_RUN_LABOR_CATEGORY_KEYS.reduce((s, k) => s + (fitCatHrs[k] || 0), 0);
+        const fitLaborCost = fitLaborHrs * labRate;
+        const fitTotal = fitMat + fitLaborCost;
+        let fitShape = pipeElbowLabel(f.type);
+        if (copperType) fitShape += ' · ' + pipeCopperTypeLabel(copperType);
+        rows.push({
+          _itemType: 'Pipe Fitting',
+          _size: fitSize ? String(fitSize) + (String(fitSize).endsWith('"') ? '' : '"') : '?',
+          _sizeInternal: fitSize || '?',
+          _sizeTrue: fitSize || '?',
+          _shape: fitShape,
+          _page: page, _drawingId: drawingId, _drawingName: drawingName,
+          _lengthFt: 0, _matCost: fitMat, _laborHrs: fitLaborHrs,
+          _laborCost: fitLaborCost, _totalCost: fitTotal,
+          _laborCatHrs: fitCatHrs, _laborCatCost: fitCatCost, _laborCatLabel: fitAssigned,
+          _hasOverride: false, _overrides: {},
+          _orig_laborHrs: fitLaborHrs, _orig_materialCost: fitMat,
+          _orig_laborCost: fitLaborCost, _orig_totalCost: fitTotal, _orig_lengthFt: 0,
+          _orig_laborCatHrs: { ...fitCatHrs },
+          phase: f.phase || pipeServicePhase(pipeService), costGroup: f.costGroup || null, gauge: null,
+          systemSymbol: f.systemSymbol || null,
+          _sourceType: 'fitting', _sourceId: f.id,
+          _pipeCopperType: copperType,
+          _pipeService: pipeService,
+        });
+
+        const jointApps = getPipeJointApplications(material, fitSize, f.type);
+        for (const app of jointApps) {
+          const remappedJoint = remapPipeLaborBreakdownByService(app.laborCatHrs || {}, pipeService);
+          const jCatHrs = {};
+          const jCatCost = {};
+          let jAssigned = 'unassigned';
+          for (const catKey of PIPE_RUN_LABOR_CATEGORY_KEYS) {
+            const cat = LABOR_CATEGORIES.find((c) => c.key === catKey);
+            if (!cat) continue;
+            const catHrs = remappedJoint[catKey] || 0;
+            jCatHrs[catKey] = catHrs;
+            jCatCost[catKey] = catHrs * labRate;
+            if (catHrs > 0 && jAssigned === 'unassigned') jAssigned = cat.label;
+          }
+          if ((jCatHrs[primaryCat] || 0) > 0) {
+            const pc = LABOR_CATEGORIES.find((c) => c.key === primaryCat);
+            if (pc) jAssigned = pc.label;
+          }
+          const jLaborHrs = PIPE_RUN_LABOR_CATEGORY_KEYS.reduce((s, k) => s + (jCatHrs[k] || 0), 0);
+          const jLaborCost = jLaborHrs * labRate;
+          const jMat = app.materialCost || 0;
+          const jTotal = jMat + jLaborCost;
+          rows.push({
+            _itemType: 'Pipe Joint',
+            _size: fitSize ? String(fitSize) + (String(fitSize).endsWith('"') ? '' : '"') : '?',
+            _sizeInternal: fitSize || '?',
+            _sizeTrue: fitSize || '?',
+            _shape: `${app.systemLabel || app.system} · ${app.label} (${app.sockets} sock.)`,
+            _page: page, _drawingId: drawingId, _drawingName: drawingName,
+            _lengthFt: 0, _matCost: jMat, _laborHrs: jLaborHrs,
+            _laborCost: jLaborCost, _totalCost: jTotal,
+            _laborCatHrs: jCatHrs, _laborCatCost: jCatCost, _laborCatLabel: jAssigned,
+            _hasOverride: false, _overrides: {},
+            _orig_laborHrs: jLaborHrs, _orig_materialCost: jMat,
+            _orig_laborCost: jLaborCost, _orig_totalCost: jTotal, _orig_lengthFt: 0,
+            _orig_laborCatHrs: { ...jCatHrs },
+            phase: f.phase || pipeServicePhase(pipeService),
+            costGroup: f.costGroup || 'pipe-joints', gauge: null,
+            systemSymbol: f.systemSymbol || null,
+            _sourceType: 'pipeJoint', _sourceId: `fit:${f.id}:${app.key}`,
+            _pipeJointKey: app.key,
+            _pipeJointSystem: app.system,
+            _pipeService: pipeService,
+          });
+        }
+        continue;
+      }
+
+      if (f.pipeFitting) continue;
+
       const rate = f.laborRate || labRate;
 
       // ── HVAC component labor assignment ──────────────────────────────
@@ -2625,6 +3116,13 @@ function rowMatchesSelectionFilter(r) {
     if (r._sourceType === 'auto-hanger' || r._sourceType === 'hanger' || r._sourceType === 'auto-coupling') return true;
   }
 
+  // Pipe-derived elbows / joints ride the parent measurement id in _sourceId
+  if (r._sourceType === 'pipeDerived' && _selMeasIds && _selMeasIds.has(r._sourceId)) return true;
+  if (r._sourceType === 'pipeJoint' && _selMeasIds) {
+    const measId = String(r._sourceId || '').split(':')[0];
+    if (measId && _selMeasIds.has(measId)) return true;
+  }
+
   if (r._sourceType === 'insulation') {
     if (r._insulationSourceType === 'measurement' && _selMeasIds && _selMeasIds.has(r._insulationSourceId)) return true;
     if (r._insulationSourceType === 'fitting' && _selFitIds && _selFitIds.has(r._insulationSourceId)) return true;
@@ -2644,6 +3142,7 @@ function rowMatchesSelectionFilter(r) {
 async function loadCompilerData() {
   if (!_projectId) { _rows = []; return; }
   await loadConnectorDefaults();
+  loadPipeJointDefaults();
   await loadLinerDefaults();
   await loadInsulationDefaults();
   await loadHangerDefaults();

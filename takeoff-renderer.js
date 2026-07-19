@@ -1,4 +1,4 @@
-import { HANGER_DEFAULTS, TURNING_VANE_DEFAULTS } from './price-defaults.js';
+import { HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, pipeSizeKeyToInches } from './price-defaults.js';
 import { drawSqwingTurningVanes } from './sqwing-vane-graphics.js';
 import {
   resolveRectDuctDimensionSet,
@@ -296,6 +296,145 @@ export function installTakeoffRenderer(ctx = {}) {
     mCtx.restore();
   }
   
+  /** Pipe OD in inches from pipe record. */
+  function getPipeDiameterIn(pipe) {
+    if (!pipe) return 0.75;
+    if (pipe.diameterIn != null && pipe.diameterIn > 0) return Number(pipe.diameterIn);
+    const fromKey = pipeSizeKeyToInches(pipe.sizeKey);
+    return fromKey > 0 ? fromKey : 0.75;
+  }
+
+  /** Half of pipe OD in PDF pixels at current page scale (same approach as duct). */
+  function getPipeHalfWidthPx(pipe) {
+    const D = getPipeDiameterIn(pipe);
+    const scale = getScaleForPage(getCurrentPage());
+    if (scale) {
+      const pxPerFoot = getPxPerRealFoot(scale);
+      if (pxPerFoot) return (D / 12) * pxPerFoot / 2;
+    }
+    // Fallback when unscaled: keep small pipes readable
+    return Math.max(2.5, Math.min(18, D * 10)) * (getBaseScale() / 2);
+  }
+
+  function pipeFillStyle(pipe, color) {
+    const mat = pipe && pipe.material ? String(pipe.material).toLowerCase() : '';
+    if (mat === 'copper' || mat === 'copper-soft' || mat === 'copper-hard') return 'rgba(255, 180, 50, 0.32)';
+    if (mat === 'cpvc') return 'rgba(100, 180, 255, 0.28)';
+    if (mat === 'abs') return 'rgba(180, 140, 90, 0.28)';
+    if (mat === 'pvc') return 'rgba(32, 201, 151, 0.28)';
+    // Selection / override color tint
+    if (color === '#e94560') return 'rgba(233, 69, 96, 0.22)';
+    return 'rgba(32, 201, 151, 0.28)';
+  }
+
+  // ============================================================
+  // PIPE RUN BODY — constant-OD walls only (elbows are pageFittings)
+  // ============================================================
+
+  function drawPipeRun(points, pipe, _fittings, color, isDashed) {
+    if (!points || points.length < 2) return;
+    // Keep sizes proportional: floor scales with diameter (never collapse 3/4" == 1-1/2").
+    const rawHalf = getPipeHalfWidthPx(pipe);
+    const D = getPipeDiameterIn(pipe);
+    const halfW = Math.max(rawHalf, D * 1.35, 0.55);
+    const stroke = color || '#20c997';
+    const od = halfW * 2;
+
+    const segs = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const dx = points[i + 1].x - points[i].x;
+      const dy = points[i + 1].y - points[i].y;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      segs.push({ ux: dx / len, uy: dy / len, nx: -dy / len, ny: dx / len, len });
+    }
+
+    const leftPath = [];
+    const rightPath = [];
+    const s0 = segs[0];
+    leftPath.push({ type: 'M', x: points[0].x + s0.nx * halfW, y: points[0].y + s0.ny * halfW });
+    rightPath.push({ type: 'M', x: points[0].x - s0.nx * halfW, y: points[0].y - s0.ny * halfW });
+
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      const endL = { x: points[i + 1].x + seg.nx * halfW, y: points[i + 1].y + seg.ny * halfW };
+      const endR = { x: points[i + 1].x - seg.nx * halfW, y: points[i + 1].y - seg.ny * halfW };
+      leftPath.push({ type: 'L', x: endL.x, y: endL.y });
+      rightPath.push({ type: 'L', x: endR.x, y: endR.y });
+      if (i < segs.length - 1) {
+        const nextSeg = segs[i + 1];
+        const outL = { x: points[i + 1].x + nextSeg.nx * halfW, y: points[i + 1].y + nextSeg.ny * halfW };
+        const outR = { x: points[i + 1].x - nextSeg.nx * halfW, y: points[i + 1].y - nextSeg.ny * halfW };
+        const cpL = lineLineIntersect(endL, { x: seg.ux, y: seg.uy }, outL, { x: -nextSeg.ux, y: -nextSeg.uy });
+        const cpR = lineLineIntersect(endR, { x: seg.ux, y: seg.uy }, outR, { x: -nextSeg.ux, y: -nextSeg.uy });
+        if (cpL) leftPath.push({ type: 'Q', cpx: cpL.x, cpy: cpL.y, x: outL.x, y: outL.y });
+        else leftPath.push({ type: 'L', x: outL.x, y: outL.y });
+        if (cpR) rightPath.push({ type: 'Q', cpx: cpR.x, cpy: cpR.y, x: outR.x, y: outR.y });
+        else rightPath.push({ type: 'L', x: outR.x, y: outR.y });
+      }
+    }
+
+    function strokeWallPath(path) {
+      mCtx.beginPath();
+      for (const cmd of path) {
+        if (cmd.type === 'M') mCtx.moveTo(cmd.x, cmd.y);
+        else if (cmd.type === 'L') mCtx.lineTo(cmd.x, cmd.y);
+        else if (cmd.type === 'Q') mCtx.quadraticCurveTo(cmd.cpx, cmd.cpy, cmd.x, cmd.y);
+      }
+      mCtx.stroke();
+    }
+
+    mCtx.save();
+    if (isDashed) mCtx.setLineDash([8, 4]);
+    else mCtx.setLineDash([]);
+
+    mCtx.strokeStyle = stroke;
+    mCtx.lineCap = 'butt';
+    mCtx.lineJoin = 'round';
+    mCtx.fillStyle = pipeFillStyle(pipe, stroke);
+
+    // Body fill via thick centerline
+    mCtx.globalAlpha = 0.3;
+    mCtx.lineWidth = od;
+    mCtx.beginPath();
+    mCtx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) mCtx.lineTo(points[i].x, points[i].y);
+    mCtx.stroke();
+
+    mCtx.globalAlpha = 1;
+    mCtx.lineWidth = Math.max(1.1, Math.min(2.5, halfW * 0.35));
+    strokeWallPath(leftPath);
+    strokeWallPath(rightPath);
+
+    // End caps — open ends only (cap/plug/fixture markers drawn as fittings)
+    const terms = (pipe && pipe.terminations) || null;
+    const startOpen = !terms || !terms.start || terms.start.kind === 'open';
+    const endOpen = !terms || !terms.end || terms.end.kind === 'open';
+    mCtx.lineWidth = Math.max(1.1, halfW * 0.3);
+    if (startOpen) {
+      mCtx.beginPath();
+      mCtx.moveTo(points[0].x + s0.nx * halfW, points[0].y + s0.ny * halfW);
+      mCtx.lineTo(points[0].x - s0.nx * halfW, points[0].y - s0.ny * halfW);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.arc(points[0].x, points[0].y, halfW, 0, Math.PI * 2);
+      mCtx.stroke();
+    }
+    const sN = segs[segs.length - 1];
+    const pN = points[points.length - 1];
+    if (endOpen) {
+      mCtx.beginPath();
+      mCtx.moveTo(pN.x + sN.nx * halfW, pN.y + sN.ny * halfW);
+      mCtx.lineTo(pN.x - sN.nx * halfW, pN.y - sN.ny * halfW);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.arc(pN.x, pN.y, halfW, 0, Math.PI * 2);
+      mCtx.stroke();
+    }
+
+    mCtx.setLineDash([]);
+    mCtx.restore();
+  }
+
   function drawDuctRun(points, duct, color) {
     if (points.length < 2) return;
     // Route flex duct to dedicated renderer
@@ -536,7 +675,7 @@ export function installTakeoffRenderer(ctx = {}) {
       drawHangerSymbol(mk, preview.rule.hangerKey, markerHalf, color, selected);
     }
   
-    if (selected) {
+    if (selected && getAnnoSettings().labelsVisible !== false) {
       const first = markers[0];
       const label = `${getHangerLabel(preview.rule.hangerKey)} ${getCanvasDuctSizeLabel(m.duct, m.lined || (m.duct.liner > 0), getDimensionView())}`;
       const detail = preview.wireTotal
@@ -1709,6 +1848,11 @@ export function installTakeoffRenderer(ctx = {}) {
         break;
       }
       case 'volume-damper': drawVolumeDamper(D); break;
+      case 'ball-valve': drawPipeBallValve(D); break;
+      case 'gate-valve': drawPipeGateValve(D); break;
+      case 'cap': drawPipeCap(D); break;
+      case 'plug': drawPipePlug(D); break;
+      case 'fixture_connection': drawFixtureConnectionSchematic(f, D); break;
       case 'transition': drawTransition(D, D2); break;
       case 'sqwing': {
         const planW = getSquareWingPlanWidthPx(canvasSizes, D);
@@ -1749,37 +1893,51 @@ export function installTakeoffRenderer(ctx = {}) {
   // ---- Fitting rendering functions ----
   
   function drawFitting(f, isSelected, isMultiSelected) {
+    const isPipeFit = !!(f.autoPipeElbow || f.autoPipeTee || f.pipeFitting);
+    const isFixtureConn = f.type === 'fixture_connection' || !!f.fixtureConnection;
     const canvasSizes = resolveRectFittingCanvasSizes(f, inchesToPx);
-    const D = canvasSizes.outerD;
-    const D2 = canvasSizes.outerD2;
+    const D = (isPipeFit || isFixtureConn)
+      ? inchesToPx(parseFloat(f.sizeA) || f.diameterIn || 0.75)
+      : canvasSizes.outerD;
+    const D2 = isPipeFit
+      ? inchesToPx(parseFloat(f.sizeB) || f.branchDiameterIn || parseFloat(f.sizeA) || f.diameterIn || 0.75)
+      : canvasSizes.outerD2;
     const rot = (f.rotation || 0) * Math.PI / 180;
     const isRoundFitting = getFittingShape(f) === 'round' && f.type !== 'hvac_component';
     const isSpiralFitting = isRoundFitting && (f.roundType || 'spiral') === 'spiral';
-    const drawLiner = shouldDrawFittingLinerOnCanvas(canvasSizes);
+    const drawLiner = !isPipeFit && shouldDrawFittingLinerOnCanvas(canvasSizes);
   
     mCtx.save();
     mCtx.translate(f.x, f.y);
     mCtx.rotate(rot);
     if (f.mirrored) mCtx.scale(1, -1);
-    mCtx.strokeStyle = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : '#00ff88';
-    mCtx.lineWidth = 2.5;
+    if (isPipeFit || isFixtureConn) {
+      const mat = String(f.material || '').toLowerCase();
+      const pipeCol = mat.includes('copper') ? '#ffb432' : '#20c997';
+      mCtx.strokeStyle = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : (isFixtureConn ? '#5ec8ff' : pipeCol);
+      mCtx.lineWidth = Math.max(1.25, Math.min(3, D * 0.22));
+    } else {
+      mCtx.strokeStyle = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : '#00ff88';
+      mCtx.lineWidth = 2.5;
+    }
     mCtx.setLineDash([]);
     mCtx.lineJoin = 'round';
     mCtx.lineCap = 'round';
 
     const extIns = getFittingExternalInsulation(f);
-    if (extIns && extIns.enabled && !FITTING_TYPES_WITHOUT_INSULATION_FILL.has(f.type)) {
+    if (!isPipeFit && extIns && extIns.enabled && !FITTING_TYPES_WITHOUT_INSULATION_FILL.has(f.type)) {
       fillFittingInsulation(f, D, D2, extIns, canvasSizes);
     }
     mCtx.globalAlpha = 1;
 
-    strokeFittingSymbol(f, D, D2, canvasSizes, isSelected, isMultiSelected, false);
+    const pipeCanvas = isPipeFit ? { outerD: D, outerD2: D2 } : canvasSizes;
+    strokeFittingSymbol(f, D, D2 || D, pipeCanvas, isSelected, isMultiSelected, false);
 
     if (drawLiner) {
       drawFittingLinerInnerAndHatch(f, canvasSizes);
     }
 
-    if (isSpiralFitting) drawSpiralFittingSeams(f.type, D, D2);
+    if (!isPipeFit && isSpiralFitting) drawSpiralFittingSeams(f.type, D, D2);
   
     mCtx.restore();
   
@@ -1798,9 +1956,20 @@ export function installTakeoffRenderer(ctx = {}) {
     }
   
     // Label (suppressed for fittings inside vertical stacks - they use callout annotations instead)
-    if (!f._noLabel && !f.autoCoupling) {
-      const roundPrefix = isRoundFitting ? ((f.roundType || 'spiral') === 'spiral' ? 'SPR ' : 'SNP ') : '';
-      const labelText = f.label || (roundPrefix + getFittingNames()[f.type] + ' ' + f.sizeA + (f.sizeB ? '/' + f.sizeB : ''));
+    const labelsOn = getAnnoSettings().labelsVisible !== false;
+    if (labelsOn && !f._noLabel && !f.autoCoupling && !f.autoPipeElbow && !f.autoPipeTee) {
+      const isPipe = !!(f.pipeFitting || f.manualPipeInsert);
+      const isFixture = f.type === 'fixture_connection' || !!f.fixtureConnection;
+      const roundPrefix = (!isPipe && !isFixture && isRoundFitting) ? ((f.roundType || 'spiral') === 'spiral' ? 'SPR ' : 'SNP ') : '';
+      const pipeName = isFixture
+        ? (f.fixtureLabel || 'Fixture Conn')
+        : isPipe
+        ? (({ '90el': '90°', '45el': '45°', '22el': '22.5°', tee: 'Tee', coupling: 'Cplg', reducer: 'Red', 'ball-valve': 'Ball', 'gate-valve': 'Gate' })[f.type] || f.type)
+        : (getFittingNames()[f.type] || f.type);
+      const sizeTxt = (isPipe || isFixture)
+        ? ((f.sizeKey ? f.sizeKey + '"' : String(f.sizeA || '')) + (f.branchSizeKey ? '/' + f.branchSizeKey + '"' : ''))
+        : (f.sizeA + (f.sizeB ? '/' + f.sizeB : ''));
+      const labelText = f.label || (roundPrefix + pipeName + ' ' + sizeTxt);
       const anno = getAnnoSettings();
       const effSize = (f.labelSize != null) ? f.labelSize : anno.annoSize;
       const effTextOpacity = (f.labelTextOpacity != null) ? f.labelTextOpacity : anno.annoTextOpacity;
@@ -1814,7 +1983,7 @@ export function installTakeoffRenderer(ctx = {}) {
       const labelX = hasOffset ? labelMidX + f.labelOffset.dx : labelMidX;
       const labelY = hasOffset ? labelMidY + f.labelOffset.dy : labelMidY;
 
-      const labelColor = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : '#00ff88';
+      const labelColor = isSelected ? '#e94560' : isMultiSelected ? '#ffd43b' : (isPipe ? '#20c997' : '#00ff88');
       mCtx.save();
       // Leader line when label is detached
       if (hasOffset) {
@@ -2347,9 +2516,10 @@ export function installTakeoffRenderer(ctx = {}) {
   
   function drawTee(D, branchD) {
     const halfW = D / 2;
-    const halfB = branchD / 2;
+    const bD = (branchD && branchD > 0) ? branchD : D;
+    const halfB = bD / 2;
     const mainLen = D * 1.5;
-    const branchLen = D * 1.5;
+    const branchLen = bD * 1.5;
   
     // Main duct
     mCtx.beginPath();
@@ -2828,6 +2998,193 @@ export function installTakeoffRenderer(ctx = {}) {
     mCtx.lineTo(D * 0.22, -halfW * 1.24);
     mCtx.stroke();
   }
+
+  /** Simple centerline ball valve — sleeve + circular body (plumbing, not duct). */
+  /** Schematic fixture connection (P-trap / P-trap+vent). Not an exact assembly replica. */
+  function drawFixtureConnectionSchematic(f, D) {
+    const d = Math.max(6, D || 10);
+    const drop = d * 2.0;
+    const trapR = d * 1.05;
+    const stub = d * 2.0;
+    const glyph = f.glyph || 'ptrap-drop';
+
+    // Equipment inlet from left → 90° elbow down
+    const inX = -d * 1.8;
+    mCtx.beginPath();
+    mCtx.arc(inX - d * 0.35, -drop, d * 0.4, 0, Math.PI * 2);
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(inX, -drop);
+    mCtx.lineTo(-d * 0.15, -drop);
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.arc(0, -drop, d * 0.35, -Math.PI / 2, 0, false);
+    mCtx.stroke();
+
+    // Vertical drop into P-trap inlet
+    mCtx.beginPath();
+    mCtx.moveTo(0, -drop + d * 0.35);
+    mCtx.lineTo(0, 0);
+    mCtx.stroke();
+
+    // True P-trap profile (side view of letter P):
+    // down → U bend → short rise → HORIZONTAL trap arm (not both legs up = U-trap)
+    mCtx.beginPath();
+    mCtx.arc(trapR, 0, trapR, Math.PI, 0, true);
+    mCtx.lineTo(trapR * 2, -trapR * 0.35);
+    mCtx.lineTo(trapR * 2 + d * 1.4, -trapR * 0.35);
+    mCtx.stroke();
+
+    if (glyph === 'ptrap-vent') {
+      const teeX = trapR * 2 + d * 1.4 + d * 0.9;
+      const teeY = -trapR * 0.35;
+      mCtx.beginPath();
+      mCtx.moveTo(trapR * 2 + d * 1.4, teeY);
+      mCtx.lineTo(teeX, teeY);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.moveTo(teeX - d * 0.5, teeY);
+      mCtx.lineTo(teeX + d * 0.5, teeY);
+      mCtx.moveTo(teeX, teeY);
+      mCtx.lineTo(teeX, teeY - d * 1.6);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.arc(teeX, teeY - d * 1.75, d * 0.28, 0, Math.PI * 2);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.moveTo(teeX + d * 0.5, teeY);
+      mCtx.lineTo(teeX + d * 0.5 + stub, teeY);
+      mCtx.stroke();
+      const px = teeX + d * 0.5 + stub;
+      const py = teeY;
+      mCtx.beginPath();
+      mCtx.moveTo(px, py - d * 0.35);
+      mCtx.lineTo(px + d * 0.45, py);
+      mCtx.lineTo(px, py + d * 0.35);
+      mCtx.stroke();
+      return;
+    }
+
+    mCtx.beginPath();
+    mCtx.moveTo(trapR * 2 + d * 1.4, -trapR * 0.35);
+    mCtx.lineTo(trapR * 2 + d * 1.4 + stub, -trapR * 0.35);
+    mCtx.stroke();
+    const px = trapR * 2 + d * 1.4 + stub;
+    const py = -trapR * 0.35;
+    mCtx.beginPath();
+    mCtx.moveTo(px, py - d * 0.35);
+    mCtx.lineTo(px + d * 0.45, py);
+    mCtx.lineTo(px, py + d * 0.35);
+    mCtx.stroke();
+  }
+
+  function drawPipeBallValve(D) {
+    const halfW = D / 2;
+    const len = D * 1.35;
+    mCtx.beginPath();
+    mCtx.moveTo(-len / 2, -halfW * 0.85);
+    mCtx.lineTo(-D * 0.22, -halfW * 0.85);
+    mCtx.lineTo(-D * 0.22, halfW * 0.85);
+    mCtx.lineTo(-len / 2, halfW * 0.85);
+    mCtx.closePath();
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(len / 2, -halfW * 0.85);
+    mCtx.lineTo(D * 0.22, -halfW * 0.85);
+    mCtx.lineTo(D * 0.22, halfW * 0.85);
+    mCtx.lineTo(len / 2, halfW * 0.85);
+    mCtx.closePath();
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.arc(0, 0, Math.max(halfW * 0.95, D * 0.42), 0, Math.PI * 2);
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(0, -halfW * 0.55);
+    mCtx.lineTo(0, -halfW * 1.35);
+    mCtx.lineTo(D * 0.28, -halfW * 1.15);
+    mCtx.stroke();
+  }
+
+  /** Simple centerline gate valve — sleeve + diamond body. */
+  function drawPipeGateValve(D) {
+    const halfW = D / 2;
+    const len = D * 1.35;
+    mCtx.beginPath();
+    mCtx.moveTo(-len / 2, -halfW * 0.85);
+    mCtx.lineTo(-D * 0.28, -halfW * 0.85);
+    mCtx.lineTo(-D * 0.28, halfW * 0.85);
+    mCtx.lineTo(-len / 2, halfW * 0.85);
+    mCtx.closePath();
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(len / 2, -halfW * 0.85);
+    mCtx.lineTo(D * 0.28, -halfW * 0.85);
+    mCtx.lineTo(D * 0.28, halfW * 0.85);
+    mCtx.lineTo(len / 2, halfW * 0.85);
+    mCtx.closePath();
+    mCtx.stroke();
+    const r = Math.max(halfW * 0.9, D * 0.4);
+    mCtx.beginPath();
+    mCtx.moveTo(0, -r);
+    mCtx.lineTo(r * 0.75, 0);
+    mCtx.lineTo(0, r);
+    mCtx.lineTo(-r * 0.75, 0);
+    mCtx.closePath();
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(0, -r);
+    mCtx.lineTo(0, -r * 1.45);
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.arc(0, -r * 1.55, Math.max(2, D * 0.12), 0, Math.PI * 2);
+    mCtx.stroke();
+  }
+
+  /** Pipe end cap — socket sleeve + closed face toward +X. */
+  function drawPipeCap(D) {
+    const halfW = D / 2;
+    const len = D * 0.95;
+    mCtx.beginPath();
+    mCtx.moveTo(-len / 2, -halfW);
+    mCtx.lineTo(len * 0.15, -halfW);
+    mCtx.lineTo(len * 0.15, halfW);
+    mCtx.lineTo(-len / 2, halfW);
+    mCtx.closePath();
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(len * 0.15, -halfW * 1.15);
+    mCtx.lineTo(len / 2, -halfW * 1.15);
+    mCtx.lineTo(len / 2, halfW * 1.15);
+    mCtx.lineTo(len * 0.15, halfW * 1.15);
+    mCtx.closePath();
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.moveTo(len / 2, -halfW * 1.15);
+    mCtx.lineTo(len / 2, halfW * 1.15);
+    mCtx.stroke();
+  }
+
+  /** Pipe plug — short male stub with hex-ish head. */
+  function drawPipePlug(D) {
+    const halfW = D / 2;
+    const len = D * 0.85;
+    mCtx.beginPath();
+    mCtx.moveTo(-len / 2, -halfW * 0.7);
+    mCtx.lineTo(0, -halfW * 0.7);
+    mCtx.lineTo(0, halfW * 0.7);
+    mCtx.lineTo(-len / 2, halfW * 0.7);
+    mCtx.closePath();
+    mCtx.stroke();
+    const hx = len / 2;
+    const hy = halfW * 1.05;
+    mCtx.beginPath();
+    mCtx.moveTo(0, -hy);
+    mCtx.lineTo(hx * 0.55, -hy * 0.55);
+    mCtx.lineTo(hx * 0.55, hy * 0.55);
+    mCtx.lineTo(0, hy);
+    mCtx.closePath();
+    mCtx.stroke();
+  }
   
   function drawTransition(D, D2) {
     const halfW = D / 2;
@@ -2899,6 +3256,7 @@ export function installTakeoffRenderer(ctx = {}) {
     getDuctHalfWidthPx,
     drawFlexDuctRun,
     drawDuctRun,
+    drawPipeRun,
     drawAutoHangersForMeasurement,
     drawHangerSymbol,
     drawFitting,

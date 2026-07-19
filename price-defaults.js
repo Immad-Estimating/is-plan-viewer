@@ -753,13 +753,13 @@ export function saveLinerDefaultsOverride(patch) {
 
 // ── Labor categories ─────────────────────────────────────────────────
 export const LABOR_CATEGORIES = [
-  { key: 'rough',       label: 'Rough',        short: 'R',  color: '#4dabf7', applies: ['duct','fitting','accessory','insulation'] },
+  { key: 'rough',       label: 'Rough',        short: 'R',  color: '#4dabf7', applies: ['duct','fitting','accessory','insulation','pipe'] },
   { key: 'air-handler', label: 'Air Handler',   short: 'AH', color: '#69db7c', applies: ['equipment'] },
   { key: 'condenser',   label: 'Condenser',     short: 'CU', color: '#69db7c', applies: ['equipment'] },
-  { key: 'lineset',     label: 'Line Set',      short: 'LS', color: '#ffd43b', applies: ['equipment'] },
+  { key: 'lineset',     label: 'Line Set',      short: 'LS', color: '#ffd43b', applies: ['equipment','pipe'] },
   { key: 'trim',        label: 'Trim',          short: 'T',  color: '#da77f2', applies: ['duct','fitting','accessory'] },
   { key: 'venting',     label: 'Venting',       short: 'V',  color: '#ff8787', applies: ['duct','fitting'] },
-  { key: 'stocking',    label: 'Stocking',      short: 'SK', color: '#a9e34b', applies: ['duct','fitting','equipment','accessory','insulation'] },
+  { key: 'stocking',    label: 'Stocking',      short: 'SK', color: '#a9e34b', applies: ['duct','fitting','equipment','accessory','insulation','pipe'] },
   { key: 'startup',     label: 'Startup',       short: 'SU', color: '#ffa94d', applies: ['equipment'] },
   { key: 'qc',          label: 'Quality Ctrl',  short: 'QC', color: '#74c0fc', applies: ['duct','fitting','equipment','accessory','insulation'] },
 ];
@@ -1148,7 +1148,7 @@ export async function loadLaborDefaults() {
     const resp = await fetch('./labor-defaults.json?v=' + Date.now());
     if (!resp.ok) return;
     const lj = await resp.json();
-    for (const sec of ['duct','fittings','accessories','equipment']) {
+    for (const sec of ['duct','fittings','accessories','equipment','pipe']) {
       const data = lj[sec] || {};
       for (const k in data) { if (k !== '_note') LABOR_DEFAULTS[k] = data[k]; }
     }
@@ -1490,3 +1490,577 @@ export const RECT_45EL_SHOP_DEFAULTS = {
   24: 34.44,
   30: 26.16,
 };
+
+// ── Pipe run material defaults ($/LF) ─────────────────────────────────
+// Keys: pipe-{material}-{sizeKey}. Seeds are editable via Price Book.
+export const PIPE_PVC_SIZES = ['1/2', '3/4', '1', '1-1/4', '1-1/2'];
+export const PIPE_COPPER_SIZES = ['1/4', '3/8', '1/2', '5/8', '3/4', '7/8'];
+export const PIPE_ELBOW_TYPES = ['90el', '45el', '22el'];
+/** Hard copper wall types — Type L is default (legacy pipe-copper-hard-* keys). */
+export const PIPE_COPPER_HARD_TYPES = [
+  { id: 'type-l', label: 'Type L' },
+  { id: 'type-m', label: 'Type M' },
+];
+
+export const PIPE_TEE_TYPE = 'tee';
+
+/** Material catalog — which services each material belongs to + size family. */
+export const PIPE_MATERIAL_OPTIONS = {
+  pvc: { label: 'PVC', sizeSet: 'drain', services: ['condensate'] },
+  cpvc: { label: 'CPVC', sizeSet: 'drain', services: ['condensate'] },
+  // ABS DWV stays in Price Book only — not used for condensate (PVC/CPVC/Cu).
+  abs: { label: 'ABS', sizeSet: 'drain', services: [] },
+  'copper-soft': { label: 'Soft Copper', sizeSet: 'copper', services: ['lineset', 'condensate'] },
+  'copper-hard': { label: 'Hard Copper', sizeSet: 'copper', services: ['lineset', 'condensate'] },
+  // Legacy key from early pipe draws — treat as soft copper
+  copper: { label: 'Copper', sizeSet: 'copper', services: ['lineset', 'condensate'], legacy: true },
+};
+
+export const PIPE_SERVICE_DEFAULTS = {
+  // primaryLaborCat = where install hours land in the compiler (stocking stays stocking).
+  // Distinct from ductwork: pipe services own their labor bucket independently of material.
+  // Future plumbing (domestic, waste, vent, …) can add entries here without changing duct cats.
+  condensate: {
+    material: 'pvc',
+    defaultSize: '3/4',
+    color: '#20c997',
+    label: 'Condensate',
+    primaryLaborCat: 'rough',
+    phase: 'rough',
+  },
+  lineset: {
+    material: 'copper-soft',
+    defaultSize: '3/8',
+    color: '#ffd43b',
+    label: 'Line Set',
+    primaryLaborCat: 'lineset',
+    phase: 'lineset',
+  },
+};
+
+/**
+ * Install labor buckets that may be remapped by pipe service.
+ * Stocking (and future incidental cats) are left alone.
+ * When a dedicated plumbing labor category is added to LABOR_CATEGORIES,
+ * register it here and on the new PIPE_SERVICE_DEFAULTS entry.
+ */
+export const PIPE_INSTALL_LABOR_CATEGORY_KEYS = ['rough', 'lineset'];
+
+export function normalizePipeService(service) {
+  const s = String(service || 'condensate').toLowerCase();
+  if (PIPE_SERVICE_DEFAULTS[s]) return s;
+  return 'condensate';
+}
+
+export function pipeServiceLabel(service) {
+  const s = normalizePipeService(service);
+  return (PIPE_SERVICE_DEFAULTS[s] && PIPE_SERVICE_DEFAULTS[s].label) || s;
+}
+
+/** Primary install labor category for a pipe service (not material). */
+export function pipeServicePrimaryLaborCat(service) {
+  const s = normalizePipeService(service);
+  const def = PIPE_SERVICE_DEFAULTS[s];
+  return (def && def.primaryLaborCat) || 'rough';
+}
+
+/** Phase key stored on measurements / fittings for this service. */
+export function pipeServicePhase(service) {
+  const s = normalizePipeService(service);
+  const def = PIPE_SERVICE_DEFAULTS[s];
+  return (def && def.phase) || pipeServicePrimaryLaborCat(s);
+}
+
+/**
+ * Re-bucket Price Book labor hours by pipe service.
+ * Material keys may store copper install under `lineset` even when the run is condensate —
+ * this moves install hours into the service's primaryLaborCat and keeps stocking intact.
+ */
+export function remapPipeLaborBreakdownByService(breakdown, service) {
+  const src = breakdown && typeof breakdown === 'object' ? breakdown : {};
+  const primary = pipeServicePrimaryLaborCat(service);
+  const out = {};
+  let install = 0;
+  for (const [key, raw] of Object.entries(src)) {
+    const hrs = Number(raw) || 0;
+    if (!hrs) continue;
+    if (key === 'stocking') {
+      out.stocking = (out.stocking || 0) + hrs;
+      continue;
+    }
+    // Install buckets (rough/lineset today; future plumbing cats) → service primary
+    install += hrs;
+  }
+  if (install > 0) out[primary] = (out[primary] || 0) + install;
+  return out;
+}
+
+export function getPipeMaterialsForService(service) {
+  const svc = normalizePipeService(service);
+  return Object.keys(PIPE_MATERIAL_OPTIONS).filter((k) => {
+    const opt = PIPE_MATERIAL_OPTIONS[k];
+    return !opt.legacy && (opt.services || []).includes(svc);
+  });
+}
+
+export function getPipeSizesForMaterial(material) {
+  const opt = PIPE_MATERIAL_OPTIONS[normalizePipeMaterial(material)] || PIPE_MATERIAL_OPTIONS.pvc;
+  return opt.sizeSet === 'copper' ? PIPE_COPPER_SIZES.slice() : PIPE_PVC_SIZES.slice();
+}
+
+export function normalizePipeMaterial(material) {
+  const m = String(material || 'pvc').toLowerCase();
+  if (m === 'copper') return 'copper-soft';
+  if (PIPE_MATERIAL_OPTIONS[m]) return m;
+  return 'pvc';
+}
+
+/** Hard copper ASTM wall type. Soft copper / non-copper → type-l (no-op). */
+export function normalizePipeCopperType(copperType) {
+  const t = String(copperType || 'type-l').toLowerCase().replace(/\s+/g, '-');
+  if (t === 'm' || t === 'type-m' || t === 'typem' || t === 'type_m') return 'type-m';
+  return 'type-l';
+}
+
+export function pipeCopperTypeLabel(copperType) {
+  const id = normalizePipeCopperType(copperType);
+  const hit = PIPE_COPPER_HARD_TYPES.find((x) => x.id === id);
+  return (hit && hit.label) || 'Type L';
+}
+
+/** Spec infix for price-book / labor keys (empty = legacy Type L / Sch40 solid). */
+export function pipeMaterialSpecInfix(material, copperType) {
+  const mat = normalizePipeMaterial(material);
+  if (mat === 'copper-hard' && normalizePipeCopperType(copperType) === 'type-m') return 'type-m';
+  return '';
+}
+
+export function pipeMaterialLabel(material) {
+  const key = normalizePipeMaterial(material);
+  return (PIPE_MATERIAL_OPTIONS[key] && PIPE_MATERIAL_OPTIONS[key].label) || key;
+}
+
+/** Labor catalog still keyed by pvc / copper families. */
+export function pipeLaborFamily(material) {
+  const m = normalizePipeMaterial(material);
+  if (m === 'copper-soft' || m === 'copper-hard' || m === 'copper') return 'copper';
+  if (m === 'cpvc' || m === 'abs' || m === 'pvc') return 'pvc';
+  return 'pvc';
+}
+
+function _seedDrainRunCosts(material, scale) {
+  const out = {};
+  const base = { '1/2': 0.85, '3/4': 1.15, '1': 1.65, '1-1/4': 2.25, '1-1/2': 2.85 };
+  for (const [sz, v] of Object.entries(base)) out['pipe-' + material + '-' + sz] = Math.round(v * scale * 100) / 100;
+  return out;
+}
+
+function _seedCopperRunCosts(material, scale) {
+  const out = {};
+  const base = { '1/4': 2.40, '3/8': 3.10, '1/2': 4.20, '5/8': 5.40, '3/4': 6.80, '7/8': 8.50 };
+  for (const [sz, v] of Object.entries(base)) out['pipe-' + material + '-' + sz] = Math.round(v * scale * 100) / 100;
+  return out;
+}
+
+function _seedDrainFittingCosts(material, scale) {
+  const out = {};
+  const fittings = {
+    '90el': { '1/2': 1.25, '3/4': 1.65, '1': 2.25, '1-1/4': 3.10, '1-1/2': 4.00 },
+    '45el': { '1/2': 1.10, '3/4': 1.40, '1': 1.90, '1-1/4': 2.60, '1-1/2': 3.40 },
+    '22el': { '1/2': 1.00, '3/4': 1.25, '1': 1.70, '1-1/4': 2.30, '1-1/2': 3.00 },
+    tee: { '1/2': 2.10, '3/4': 2.75, '1': 3.80, '1-1/4': 5.20, '1-1/2': 6.80 },
+    coupling: { '1/2': 0.85, '3/4': 1.10, '1': 1.45, '1-1/4': 1.95, '1-1/2': 2.50 },
+    reducer: { '1/2': 1.40, '3/4': 1.85, '1': 2.40, '1-1/4': 3.20, '1-1/2': 4.10 },
+    ptrap: { '1/2': 4.80, '3/4': 6.25, '1': 8.50, '1-1/4': 11.50, '1-1/2': 14.75 },
+    cap: { '1/2': 0.55, '3/4': 0.70, '1': 0.95, '1-1/4': 1.25, '1-1/2': 1.60 },
+    plug: { '1/2': 0.45, '3/4': 0.60, '1': 0.80, '1-1/4': 1.05, '1-1/2': 1.35 },
+    'ball-valve': { '1/2': 8.50, '3/4': 11.00, '1': 16.00, '1-1/4': 24.00, '1-1/2': 32.00 },
+    'gate-valve': { '1/2': 12.00, '3/4': 15.50, '1': 22.00, '1-1/4': 30.00, '1-1/2': 40.00 },
+  };
+  for (const [type, sizes] of Object.entries(fittings)) {
+    for (const [sz, v] of Object.entries(sizes)) {
+      out['pipe-' + material + '-' + type + '-' + sz] = Math.round(v * scale * 100) / 100;
+    }
+  }
+  return out;
+}
+
+function _seedCopperFittingCosts(material, scale) {
+  const out = {};
+  const fittings = {
+    '90el': { '1/4': 2.80, '3/8': 3.40, '1/2': 4.50, '5/8': 5.80, '3/4': 7.20, '7/8': 9.00 },
+    '45el': { '1/4': 2.40, '3/8': 2.90, '1/2': 3.80, '5/8': 4.90, '3/4': 6.10, '7/8': 7.60 },
+    '22el': { '1/4': 2.20, '3/8': 2.60, '1/2': 3.40, '5/8': 4.40, '3/4': 5.50, '7/8': 6.80 },
+    tee: { '1/4': 4.50, '3/8': 5.40, '1/2': 7.20, '5/8': 9.30, '3/4': 11.60, '7/8': 14.50 },
+    coupling: { '1/4': 1.80, '3/8': 2.20, '1/2': 2.90, '5/8': 3.60, '3/4': 4.50, '7/8': 5.60 },
+    reducer: { '1/4': 3.20, '3/8': 3.80, '1/2': 4.80, '5/8': 6.00, '3/4': 7.40, '7/8': 9.20 },
+    ptrap: { '1/4': 9.50, '3/8': 11.00, '1/2': 14.00, '5/8': 17.50, '3/4': 22.00, '7/8': 28.00 },
+    cap: { '1/4': 1.40, '3/8': 1.70, '1/2': 2.20, '5/8': 2.80, '3/4': 3.50, '7/8': 4.40 },
+    plug: { '1/4': 1.10, '3/8': 1.40, '1/2': 1.80, '5/8': 2.30, '3/4': 2.90, '7/8': 3.60 },
+    'ball-valve': { '1/4': 14.00, '3/8': 16.00, '1/2': 22.00, '5/8': 28.00, '3/4': 36.00, '7/8': 48.00 },
+    'gate-valve': { '1/4': 18.00, '3/8': 22.00, '1/2': 30.00, '5/8': 38.00, '3/4': 48.00, '7/8': 62.00 },
+  };
+  for (const [type, sizes] of Object.entries(fittings)) {
+    for (const [sz, v] of Object.entries(sizes)) {
+      out['pipe-' + material + '-' + type + '-' + sz] = Math.round(v * scale * 100) / 100;
+    }
+  }
+  return out;
+}
+
+export const PIPE_MATERIAL_DEFAULTS = {
+  ..._seedDrainRunCosts('pvc', 1),
+  ..._remapPipeSeedInfix(_seedDrainRunCosts('pvc', 0.82), 'pvc', 'sch40-foam'),
+  ..._remapPipeSeedInfix(_seedDrainRunCosts('pvc', 1.28), 'pvc', 'sch80'),
+  ..._seedDrainRunCosts('cpvc', 1.35),
+  ..._remapPipeSeedInfix(_seedDrainRunCosts('cpvc', 1.55), 'cpvc', 'sch80'),
+  ..._seedDrainRunCosts('abs', 0.95),
+  ..._seedCopperRunCosts('copper', 1),
+  ..._seedCopperRunCosts('copper-soft', 1),
+  // Legacy copper-hard keys = Type L; Type M is thinner / cheaper stick
+  ..._seedCopperRunCosts('copper-hard', 0.88),
+  ..._remapPipeSeedInfix(_seedCopperRunCosts('copper-hard', 0.68), 'copper-hard', 'type-m'),
+};
+
+export const PIPE_FITTING_DEFAULTS = {
+  ..._seedDrainFittingCosts('pvc', 1),
+  ..._remapPipeSeedInfix(_seedDrainFittingCosts('pvc', 0.85), 'pvc', 'sch40-foam'),
+  ..._remapPipeSeedInfix(_seedDrainFittingCosts('pvc', 1.25), 'pvc', 'sch80'),
+  ..._seedDrainFittingCosts('cpvc', 1.3),
+  ..._remapPipeSeedInfix(_seedDrainFittingCosts('cpvc', 1.5), 'cpvc', 'sch80'),
+  ..._seedDrainFittingCosts('abs', 0.95),
+  ..._seedCopperFittingCosts('copper', 1),
+  ..._seedCopperFittingCosts('copper-soft', 1),
+  ..._seedCopperFittingCosts('copper-hard', 0.9),
+  ..._remapPipeSeedInfix(_seedCopperFittingCosts('copper-hard', 0.72), 'copper-hard', 'type-m'),
+};
+
+function _remapPipeSeedInfix(seedObj, material, infix) {
+  const out = {};
+  const prefix = 'pipe-' + material + '-';
+  const next = 'pipe-' + material + '-' + infix + '-';
+  for (const [k, v] of Object.entries(seedObj || {})) {
+    if (k.indexOf(prefix) === 0) out[next + k.slice(prefix.length)] = v;
+    else out[k] = v;
+  }
+  return out;
+}
+
+export function pipeRunPriceBookKey(material, sizeKey, copperType) {
+  const mat = normalizePipeMaterial(material);
+  const infix = pipeMaterialSpecInfix(mat, copperType);
+  return 'pipe-' + mat + (infix ? '-' + infix : '') + '-' + String(sizeKey || '');
+}
+
+export function pipeFittingPriceBookKey(material, type, sizeKey, copperType) {
+  const mat = normalizePipeMaterial(material);
+  const infix = pipeMaterialSpecInfix(mat, copperType);
+  return 'pipe-' + mat + (infix ? '-' + infix : '') + '-' + String(type || '90el') + '-' + String(sizeKey || '');
+}
+
+export function pipeSizeKeyToInches(sizeKey) {
+  const s = String(sizeKey || '').trim();
+  if (!s) return 0;
+  if (s.includes('-')) {
+    const [whole, frac] = s.split('-');
+    const [n, d] = (frac || '').split('/');
+    return (parseFloat(whole) || 0) + ((parseFloat(n) || 0) / (parseFloat(d) || 1));
+  }
+  if (s.includes('/')) {
+    const [n, d] = s.split('/');
+    return (parseFloat(n) || 0) / (parseFloat(d) || 1);
+  }
+  return parseFloat(s) || 0;
+}
+
+function _pipeCostFallbackKeys(material, sizeKey, type, copperType) {
+  const mat = normalizePipeMaterial(material);
+  const keys = [];
+  if (type) {
+    keys.push(pipeFittingPriceBookKey(mat, type, sizeKey, copperType));
+    // Type M → Type L legacy, then generic copper
+    if (mat === 'copper-hard' && normalizePipeCopperType(copperType) === 'type-m') {
+      keys.push(pipeFittingPriceBookKey(mat, type, sizeKey, 'type-l'));
+    }
+    if (mat === 'copper-soft' || mat === 'copper-hard') keys.push(pipeFittingPriceBookKey('copper', type, sizeKey));
+    if (mat === 'cpvc' || mat === 'abs') keys.push(pipeFittingPriceBookKey('pvc', type, sizeKey));
+  } else {
+    keys.push(pipeRunPriceBookKey(mat, sizeKey, copperType));
+    if (mat === 'copper-hard' && normalizePipeCopperType(copperType) === 'type-m') {
+      keys.push(pipeRunPriceBookKey(mat, sizeKey, 'type-l'));
+    }
+    if (mat === 'copper-soft' || mat === 'copper-hard') keys.push(pipeRunPriceBookKey('copper', sizeKey));
+    if (mat === 'cpvc' || mat === 'abs') keys.push(pipeRunPriceBookKey('pvc', sizeKey));
+  }
+  return keys;
+}
+
+export function getPipeMaterialCostPerFt(material, sizeKey, priceBookCache, copperType) {
+  for (const key of _pipeCostFallbackKeys(material, sizeKey, null, copperType)) {
+    const pb = priceBookCache && priceBookCache[key];
+    if (pb && pb.materialCost != null) return parseFloat(pb.materialCost) || 0;
+    const company = getCompanyMaterialCost(key);
+    if (company != null) return company;
+    const def = PIPE_MATERIAL_DEFAULTS[key];
+    if (def != null) return def;
+  }
+  return 0;
+}
+
+export function getPipeFittingCost(material, type, sizeKey, priceBookCache, copperType) {
+  for (const key of _pipeCostFallbackKeys(material, sizeKey, type, copperType)) {
+    const pb = priceBookCache && priceBookCache[key];
+    if (pb && pb.materialCost != null) return parseFloat(pb.materialCost) || 0;
+    const company = getCompanyMaterialCost(key);
+    if (company != null) return company;
+    const def = PIPE_FITTING_DEFAULTS[key];
+    if (def != null) return def;
+  }
+  return 0;
+}
+
+/** Strip schedule/construction infix so foam/sch80/type-m keys fall back to solid/Type L family. */
+export function stripPipeSpecInfix(baseKey) {
+  if (typeof baseKey !== 'string') return baseKey;
+  return baseKey
+    .replace(/^pipe-(pvc|cpvc|abs)-sch40-foam-/, 'pipe-$1-')
+    .replace(/^pipe-(pvc|cpvc|abs)-sch80-/, 'pipe-$1-')
+    .replace(/^pipe-copper-hard-type-m-/, 'pipe-copper-hard-');
+}
+
+export function isPipeRunLaborKey(baseKey) {
+  return typeof baseKey === 'string'
+    && /^pipe-(pvc|cpvc|abs|copper|copper-soft|copper-hard)(-(sch40-foam|sch80|type-m))?(-|$)/.test(baseKey)
+    && !/-(90el|45el|22el|tee|coupling|reducer|ptrap|cap|plug|ball-valve|gate-valve)(-|$)/.test(baseKey);
+}
+
+export function isPipeFittingLaborKey(baseKey) {
+  return typeof baseKey === 'string'
+    && /^pipe-(pvc|cpvc|abs|copper|copper-soft|copper-hard)(-(sch40-foam|sch80|type-m))?-(90el|45el|22el|tee|coupling|reducer|ptrap|cap|plug|ball-valve|gate-valve)(-|$)/.test(baseKey);
+}
+
+export const PIPE_RUN_LABOR_CATEGORY_KEYS = ['rough', 'stocking', 'lineset'];
+
+// ── Pipe joint consumables (plumbing — NOT duct Connector Standards) ──
+// Quantities are per socket. Elbows = 2 sockets; tees = 3; couplings = 2.
+export const PIPE_JOINT_SOCKETS = {
+  '90el': 2,
+  '45el': 2,
+  '22el': 2,
+  tee: 3,
+  coupling: 2,
+  reducer: 2,
+  ptrap: 2,
+  cap: 1,
+  plug: 1,
+  'ball-valve': 2,
+  'gate-valve': 2,
+};
+
+/**
+ * Seed costs per socket (material $ + labor hrs by category).
+ * Labor here is INCIDENTAL applicator/prep only — make-joint time lives on
+ * Pipe Fitting hours (same as typical estimating software). Keep these tiny
+ * so run + fitting + joint does not double-count install duration.
+ */
+export const PIPE_JOINT_DEFAULTS = {
+  solvent: {
+    system: 'solvent-weld',
+    label: 'Solvent Weld',
+    appliesTo: ['pvc', 'cpvc'],
+    products: [
+      {
+        key: 'pipe-joint-primer',
+        label: 'PVC/CPVC Primer',
+        materialCostPerSocket: 0.12,
+        // ~0.06 min/socket — wipe/prep only
+        laborCatHrsPerSocket: { rough: 0.001 },
+      },
+      {
+        key: 'pipe-joint-cement',
+        label: 'PVC/CPVC Cement',
+        materialCostPerSocket: 0.18,
+        // ~0.09 min/socket — smear only (set/cure is in fitting labor)
+        laborCatHrsPerSocket: { rough: 0.0015 },
+      },
+    ],
+  },
+  'solvent-abs': {
+    system: 'solvent-weld-abs',
+    label: 'ABS Solvent Weld',
+    appliesTo: ['abs'],
+    products: [
+      {
+        key: 'pipe-joint-abs-cement',
+        label: 'ABS Cement',
+        materialCostPerSocket: 0.22,
+        laborCatHrsPerSocket: { rough: 0.002 },
+      },
+    ],
+  },
+  solder: {
+    system: 'soft-solder',
+    label: 'Soft Solder',
+    appliesTo: ['copper-soft', 'copper-hard'],
+    products: [
+      {
+        key: 'pipe-joint-flux',
+        label: 'Soldering Flux',
+        materialCostPerSocket: 0.08,
+        laborCatHrsPerSocket: { lineset: 0.0015, rough: 0.0005 },
+      },
+      {
+        key: 'pipe-joint-solder',
+        label: 'Soft Solder',
+        materialCostPerSocket: 0.35,
+        // Heat/flow time stays on fitting labor; this is feed/wipe only
+        laborCatHrsPerSocket: { lineset: 0.0035, rough: 0.001 },
+      },
+    ],
+  },
+};
+
+const PIPE_JOINT_STORAGE_KEY = 'isplan_pipe_joint_defaults_override';
+let PIPE_JOINT_SEED_DEFAULTS = null;
+let _pipeJointsLoaded = false;
+
+export function loadPipeJointDefaults() {
+  if (_pipeJointsLoaded) return;
+  if (!PIPE_JOINT_SEED_DEFAULTS) PIPE_JOINT_SEED_DEFAULTS = cloneDefaults(PIPE_JOINT_DEFAULTS);
+  try {
+    if (typeof localStorage === 'undefined') { _pipeJointsLoaded = true; return; }
+    const saved = localStorage.getItem(PIPE_JOINT_STORAGE_KEY);
+    if (saved) deepMerge(PIPE_JOINT_DEFAULTS, JSON.parse(saved));
+  } catch (e) { console.warn('Could not load pipe joint overrides:', e); }
+  _pipeJointsLoaded = true;
+}
+
+/** Persist current PIPE_JOINT_DEFAULTS (or a patch merged first). */
+export function savePipeJointDefaultsOverride(patch) {
+  if (patch) deepMerge(PIPE_JOINT_DEFAULTS, patch);
+  try {
+    localStorage.setItem(PIPE_JOINT_STORAGE_KEY, JSON.stringify(cloneDefaults(PIPE_JOINT_DEFAULTS)));
+  } catch (e) { console.warn('Could not save pipe joint overrides:', e); }
+}
+
+export function resetPipeJointDefaultsOverride() {
+  try { localStorage.removeItem(PIPE_JOINT_STORAGE_KEY); } catch (e) { /* non-critical */ }
+  if (!PIPE_JOINT_SEED_DEFAULTS) PIPE_JOINT_SEED_DEFAULTS = cloneDefaults(PIPE_JOINT_DEFAULTS);
+  const seed = cloneDefaults(PIPE_JOINT_SEED_DEFAULTS);
+  for (const k of Object.keys(PIPE_JOINT_DEFAULTS)) delete PIPE_JOINT_DEFAULTS[k];
+  Object.assign(PIPE_JOINT_DEFAULTS, seed);
+}
+
+export function getPipeJointDefaultsSnapshot() {
+  return cloneDefaults(PIPE_JOINT_DEFAULTS);
+}
+
+export function getPipeJointSeedDefaultsSnapshot() {
+  return cloneDefaults(PIPE_JOINT_SEED_DEFAULTS || PIPE_JOINT_DEFAULTS);
+}
+
+/** Flat list of all consumable products across joint systems. */
+export function listPipeJointProducts() {
+  const out = [];
+  for (const [systemKey, sys] of Object.entries(PIPE_JOINT_DEFAULTS)) {
+    if (!sys || !Array.isArray(sys.products)) continue;
+    for (const p of sys.products) {
+      out.push({
+        systemKey,
+        system: sys.system,
+        systemLabel: sys.label,
+        appliesTo: sys.appliesTo || [],
+        key: p.key,
+        label: p.label,
+        materialCostPerSocket: Number(p.materialCostPerSocket) || 0,
+        laborCatHrsPerSocket: { ...(p.laborCatHrsPerSocket || {}) },
+      });
+    }
+  }
+  return out;
+}
+
+export function findPipeJointProduct(productKey) {
+  for (const [systemKey, sys] of Object.entries(PIPE_JOINT_DEFAULTS)) {
+    if (!sys || !Array.isArray(sys.products)) continue;
+    const idx = sys.products.findIndex((p) => p && p.key === productKey);
+    if (idx >= 0) return { systemKey, system: sys, product: sys.products[idx], index: idx };
+  }
+  return null;
+}
+
+export function updatePipeJointProductField(productKey, field, value) {
+  loadPipeJointDefaults();
+  const found = findPipeJointProduct(productKey);
+  if (!found) return false;
+  const p = found.product;
+  if (field === 'materialCostPerSocket' || field === 'materialCost') {
+    p.materialCostPerSocket = Math.round((parseFloat(value) || 0) * 1000) / 1000;
+  } else if (field === 'label') {
+    p.label = String(value || p.label || '');
+  } else if (field.indexOf('labor.') === 0) {
+    const cat = field.slice(6);
+    if (!p.laborCatHrsPerSocket) p.laborCatHrsPerSocket = {};
+    p.laborCatHrsPerSocket[cat] = Math.round((parseFloat(value) || 0) * 10000) / 10000;
+  } else {
+    return false;
+  }
+  savePipeJointDefaultsOverride();
+  return true;
+}
+
+export function pipeJointSystemForMaterial(material) {
+  const m = normalizePipeMaterial(material);
+  if (m === 'abs') return 'solvent-abs';
+  if (m === 'copper-soft' || m === 'copper-hard' || m === 'copper') return 'solder';
+  // pvc, cpvc (any schedule)
+  return 'solvent';
+}
+
+export function getPipeJointSocketCount(fittingType) {
+  const t = String(fittingType || '90el');
+  return PIPE_JOINT_SOCKETS[t] != null ? PIPE_JOINT_SOCKETS[t] : 2;
+}
+
+/**
+ * Build per-product joint applications for one pipe fitting.
+ * Returns [{ key, label, system, sockets, materialCost, laborCatHrs, laborHrs }].
+ */
+export function getPipeJointApplications(material, sizeKey, fittingType) {
+  loadPipeJointDefaults();
+  const systemKey = pipeJointSystemForMaterial(material);
+  const seed = PIPE_JOINT_DEFAULTS[systemKey];
+  if (!seed || !Array.isArray(seed.products)) return [];
+  const sockets = getPipeJointSocketCount(fittingType);
+  if (sockets <= 0) return [];
+  // Mild size factor: larger OD uses a bit more consumable (1" baseline = 1.0)
+  const inches = pipeSizeKeyToInches(sizeKey) || 0.75;
+  const sizeFactor = Math.max(0.7, Math.min(1.8, inches / 0.75));
+
+  return seed.products.map((p) => {
+    const laborCatHrs = {};
+    let laborHrs = 0;
+    const rates = p.laborCatHrsPerSocket || {};
+    for (const cat of Object.keys(rates)) {
+      const hrs = (Number(rates[cat]) || 0) * sockets * sizeFactor;
+      laborCatHrs[cat] = Math.round(hrs * 1000) / 1000;
+      laborHrs += laborCatHrs[cat];
+    }
+    let unitCost = Number(p.materialCostPerSocket) || 0;
+    const company = getCompanyMaterialCost(p.key);
+    if (company != null) unitCost = company;
+    const materialCost = Math.round(unitCost * sockets * sizeFactor * 100) / 100;
+    return {
+      key: p.key,
+      label: p.label,
+      system: seed.system,
+      systemLabel: seed.label,
+      sockets,
+      sizeKey: String(sizeKey || ''),
+      material: normalizePipeMaterial(material),
+      materialCost,
+      laborCatHrs,
+      laborHrs: Math.round(laborHrs * 1000) / 1000,
+    };
+  });
+}

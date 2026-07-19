@@ -5,6 +5,7 @@ export function installInsertPalette(ctx = {}) {
     FITTINGS_BY_SHAPE,
     escapeHtml = function(str) { return String(str == null ? '' : str).replace(/[&<>"']/g, function(ch) { return ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]; }); },
     getProjectSystemSymbols = function() { return []; },
+    getProjectInsertEquipment = function() { return null; },
     drawMeasureOverlay = function() {},
     onFittingShapeChanged = function() {},
   } = ctx;
@@ -55,30 +56,51 @@ export function installInsertPalette(ctx = {}) {
   }
   
   function loadHvacInsertItems() {
-    // Use project system symbols (actual extracted tags like RTU-1, EF-1, CD-1)
-    // These are the real tags from the project, not generic library templates
-    _hvacLibraryItems = (getProjectSystemSymbols() || []).map(sym => {
-      // Pull labor from library entry if linked, otherwise from pricing field
-      const bd = sym.equipment?.pricing?.laborBreakdown || sym.pricing?.laborBreakdown || {};
-      const totalLaborHrs = Object.values(bd).reduce((s, v) => s + (parseFloat(v) || 0), 0) ||
-        sym.equipment?.pricing?.laborHrs || sym.pricing?.laborHrs || 0;
-      return {
-        _symId: sym.id,
+    // Project-scoped insert list (schedule tags + library-linked items), not global library
+    const insertList = getProjectInsertEquipment();
+    const source = (insertList && insertList.length)
+      ? insertList
+      : (getProjectSystemSymbols() || []).map((sym) => ({
+        id: sym.id,
         tag: sym.tag,
         type: sym.equipment?.type || sym.description?.split(' · ')[0] || '',
         category: sym.equipment?.category || sym.category || 'equipment',
-        color: sym.color || '#4dabf7',
+        color: sym.color,
         manufacturer: sym.equipment?.manufacturer || '',
         model: sym.equipment?.model || '',
         tonnage: sym.equipment?.tonnage || null,
         cfm: sym.equipment?.cfm || null,
         size: sym.equipment?.size || null,
+        supplyDuct: sym.equipment?.supplyDuct || null,
+        returnDuct: sym.equipment?.returnDuct || null,
         voltage: sym.equipment?.voltage || null,
         heating: sym.equipment?.heating || null,
         quantity: sym.equipment?.quantity || null,
+        pricing: sym.equipment?.pricing || sym.pricing || null,
+      }));
+    _hvacLibraryItems = source.map((item) => {
+      const bd = item.pricing?.laborBreakdown || {};
+      const totalLaborHrs = Object.values(bd).reduce((s, v) => s + (parseFloat(v) || 0), 0) ||
+        item.pricing?.laborHrs || 0;
+      return {
+        _symId: item.id,
+        tag: item.tag,
+        type: item.type || '',
+        category: item.category || 'equipment',
+        color: item.color || '#4dabf7',
+        manufacturer: item.manufacturer || '',
+        model: item.model || '',
+        tonnage: item.tonnage ?? null,
+        cfm: item.cfm ?? null,
+        size: item.size ?? null,
+        supplyDuct: item.supplyDuct ?? null,
+        returnDuct: item.returnDuct ?? null,
+        voltage: item.voltage ?? null,
+        heating: item.heating ?? null,
+        quantity: item.quantity ?? null,
         laborHrs: totalLaborHrs,
         laborBreakdown: bd,
-        pricing: sym.equipment?.pricing || sym.pricing || null,
+        pricing: item.pricing || null,
       };
     });
     const slider = document.getElementById('sliderHvac');
@@ -128,6 +150,8 @@ export function installInsertPalette(ctx = {}) {
         const specParts = [];
         if (item.tonnage) specParts.push(item.tonnage + 'T');
         if (item.cfm) specParts.push(item.cfm.toLocaleString() + ' CFM');
+        if (item.supplyDuct) specParts.push('SA ' + item.supplyDuct);
+        if (item.returnDuct) specParts.push('RA ' + item.returnDuct);
         if (item.size) specParts.push(item.size);
         if (item.manufacturer) specParts.push(item.manufacturer);
         if (item.voltage) specParts.push(item.voltage);

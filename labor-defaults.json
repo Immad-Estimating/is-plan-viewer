@@ -4,413 +4,2863 @@
     "lastUpdated": "2026-05-23",
     "description": "Global default labor hours for IS Plan Viewer. These are company-wide starting points. User overrides (per-project in IndexedDB, or company-wide in localStorage) always take priority. Keys match the compiler's item key convention exactly.",
     "rectDuctRoughLabor": "Rough hrs/LF for duct-rect* keys are stored at effective catalog values (no runtime scaling). Duct rows use rough, stocking, and qc only.",
-    "units": { "duct": "hrs/LF", "fittings": "hrs/EA", "accessories": "hrs/EA", "equipment": "hrs/EA" },
-    "rateUnit": {"duct": "hrs/LF", "fittings": "hrs/EA", "accessories": "hrs/EA", "equipment": "hrs/EA"}
+    "units": {
+      "duct": "hrs/LF",
+      "fittings": "hrs/EA",
+      "accessories": "hrs/EA",
+      "equipment": "hrs/EA"
+    },
+    "rateUnit": {
+      "duct": "hrs/LF",
+      "fittings": "hrs/EA",
+      "accessories": "hrs/EA",
+      "equipment": "hrs/EA"
+    }
   },
-
   "rates": {
     "defaultRate": 45,
-    "categoryRates": { "rough": 45, "air-handler": 45, "condenser": 45, "lineset": 45, "trim": 45, "venting": 45, "stocking": 35, "startup": 55, "qc": 45 }
+    "categoryRates": {
+      "rough": 45,
+      "air-handler": 45,
+      "condenser": 45,
+      "lineset": 45,
+      "trim": 45,
+      "venting": 45,
+      "stocking": 35,
+      "startup": 55,
+      "qc": 45
+    }
   },
-
   "duct": {
     "_note": "Hours per LINEAR FOOT (hrs/LF) by labor category (rough, stocking, qc for duct runs). Size-specific keys override base keys.",
-    "duct-spiral": { "rough": 0.1, "stocking": 0.02 },
-    "duct-spiral-4": { "rough": 0.06, "stocking": 0.01 },
-    "duct-spiral-5": { "rough": 0.06, "stocking": 0.01 },
-    "duct-spiral-6": { "rough": 0.07, "stocking": 0.01 },
-    "duct-spiral-7": { "rough": 0.08, "stocking": 0.01 },
-    "duct-spiral-8": { "rough": 0.09, "stocking": 0.02 },
-    "duct-spiral-9": { "rough": 0.09, "stocking": 0.02 },
-    "duct-spiral-10": { "rough": 0.1, "stocking": 0.02 },
-    "duct-spiral-12": { "rough": 0.11, "stocking": 0.02 },
-    "duct-spiral-14": { "rough": 0.13, "stocking": 0.03 },
-    "duct-spiral-16": { "rough": 0.15, "stocking": 0.03 },
-    "duct-spiral-18": { "rough": 0.17, "stocking": 0.03 },
-    "duct-spiral-20": { "rough": 0.19, "stocking": 0.04 },
-    "duct-spiral-22": { "rough": 0.21, "stocking": 0.04 },
-    "duct-spiral-24": { "rough": 0.23, "stocking": 0.05 },
-    "duct-round": { "rough": 0.1, "stocking": 0.02 },
-    "duct-round-4": { "rough": 0.06, "stocking": 0.01 },
-    "duct-round-5": { "rough": 0.06, "stocking": 0.01 },
-    "duct-round-6": { "rough": 0.07, "stocking": 0.01 },
-    "duct-round-7": { "rough": 0.08, "stocking": 0.01 },
-    "duct-round-8": { "rough": 0.09, "stocking": 0.02 },
-    "duct-round-9": { "rough": 0.09, "stocking": 0.02 },
-    "duct-round-10": { "rough": 0.1, "stocking": 0.02 },
-    "duct-round-12": { "rough": 0.11, "stocking": 0.02 },
-    "duct-round-14": { "rough": 0.13, "stocking": 0.03 },
-    "duct-round-16": { "rough": 0.15, "stocking": 0.03 },
-    "duct-round-18": { "rough": 0.17, "stocking": 0.03 },
-    "duct-round-20": { "rough": 0.19, "stocking": 0.04 },
-    "duct-rect": { "rough": 0.12, "stocking": 0.05, "qc": 0.01 },
-    "duct-rect-mw6": { "rough": 0.081, "stocking": 0.035 },
-    "duct-rect-mw8": { "rough": 0.093, "stocking": 0.035 },
-    "duct-rect-mw10": { "rough": 0.108, "stocking": 0.05 },
-    "duct-rect-mw12": { "rough": 0.12, "stocking": 0.05 },
-    "duct-rect-mw16": { "rough": 0.147, "stocking": 0.055 },
-    "duct-rect-mw20": { "rough": 0.174, "stocking": 0.07 },
-    "duct-rect-mw24": { "rough": 0.201, "stocking": 0.075 },
-    "duct-rect-mw30": { "rough": 0.234, "stocking": 0.09 },
-    "duct-oval": { "rough": 0.14, "stocking": 0.02, "qc": 0.01 },
-    "flex-black": { "rough": 0.07, "stocking": 0.02 },
-    "flex-silver": { "rough": 0.07, "stocking": 0.02 },
-    "flex-black-4": { "rough": 0.045 },
-    "flex-black-6": { "rough": 0.06, "stocking": 0.01 },
-    "flex-black-8": { "rough": 0.07, "stocking": 0.01 },
-    "flex-black-10": { "rough": 0.08, "stocking": 0.01 },
-    "flex-black-12": { "rough": 0.09, "stocking": 0.01 },
-    "flex-black-14": { "rough": 0.105, "stocking": 0.015 },
-    "flex-silver-4": { "rough": 0.045 },
-    "flex-silver-6": { "rough": 0.06, "stocking": 0.01 },
-    "flex-silver-8": { "rough": 0.07, "stocking": 0.01 },
-    "flex-silver-10": { "rough": 0.08, "stocking": 0.01 },
-    "flex-silver-12": { "rough": 0.09, "stocking": 0.01 },
-    "flex-silver-14": { "rough": 0.105, "stocking": 0.015 },
-    "flex-black-16": { "rough": 0.115, "stocking": 0.015 },
-    "flex-black-18": { "rough": 0.125, "stocking": 0.015 },
-    "flex-black-20": { "rough": 0.14, "stocking": 0.02 },
-    "flex-silver-16": { "rough": 0.115, "stocking": 0.015 },
-    "flex-silver-18": { "rough": 0.125, "stocking": 0.015 },
-    "flex-silver-20": { "rough": 0.14, "stocking": 0.02 },
-    "duct-round-22": { "rough": 0.21, "stocking": 0.04 },
-    "duct-round-24": { "rough": 0.23, "stocking": 0.05 },
-    "duct-rect-p36": { "rough": 0.081, "stocking": 0.035 },
-    "duct-rect-p48": { "rough": 0.14, "stocking": 0.05 },
-    "duct-rect-p60": { "rough": 0.176, "stocking": 0.055 },
-    "duct-rect-p72": { "rough": 0.211, "stocking": 0.07 },
-    "duct-rect-p96": { "rough": 0.262, "stocking": 0.075, "qc": 0.01 },
-    "duct-rect-p120": { "rough": 0.332, "stocking": 0.095, "qc": 0.01 },
-    "duct-rect-p144": { "rough": 0.39, "stocking": 0.11, "qc": 0.02 },
-    "duct-rect-p168": { "rough": 0.476, "stocking": 0.13, "qc": 0.02 }
+    "duct-spiral": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "duct-spiral-4": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "duct-spiral-5": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "duct-spiral-6": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "duct-spiral-7": {
+      "rough": 0.08,
+      "stocking": 0.01
+    },
+    "duct-spiral-8": {
+      "rough": 0.09,
+      "stocking": 0.02
+    },
+    "duct-spiral-9": {
+      "rough": 0.09,
+      "stocking": 0.02
+    },
+    "duct-spiral-10": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "duct-spiral-12": {
+      "rough": 0.11,
+      "stocking": 0.02
+    },
+    "duct-spiral-14": {
+      "rough": 0.13,
+      "stocking": 0.03
+    },
+    "duct-spiral-16": {
+      "rough": 0.15,
+      "stocking": 0.03
+    },
+    "duct-spiral-18": {
+      "rough": 0.17,
+      "stocking": 0.03
+    },
+    "duct-spiral-20": {
+      "rough": 0.19,
+      "stocking": 0.04
+    },
+    "duct-spiral-22": {
+      "rough": 0.21,
+      "stocking": 0.04
+    },
+    "duct-spiral-24": {
+      "rough": 0.23,
+      "stocking": 0.05
+    },
+    "duct-round": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "duct-round-4": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "duct-round-5": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "duct-round-6": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "duct-round-7": {
+      "rough": 0.08,
+      "stocking": 0.01
+    },
+    "duct-round-8": {
+      "rough": 0.09,
+      "stocking": 0.02
+    },
+    "duct-round-9": {
+      "rough": 0.09,
+      "stocking": 0.02
+    },
+    "duct-round-10": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "duct-round-12": {
+      "rough": 0.11,
+      "stocking": 0.02
+    },
+    "duct-round-14": {
+      "rough": 0.13,
+      "stocking": 0.03
+    },
+    "duct-round-16": {
+      "rough": 0.15,
+      "stocking": 0.03
+    },
+    "duct-round-18": {
+      "rough": 0.17,
+      "stocking": 0.03
+    },
+    "duct-round-20": {
+      "rough": 0.19,
+      "stocking": 0.04
+    },
+    "duct-rect": {
+      "rough": 0.12,
+      "stocking": 0.05,
+      "qc": 0.01
+    },
+    "duct-rect-mw6": {
+      "rough": 0.081,
+      "stocking": 0.035
+    },
+    "duct-rect-mw8": {
+      "rough": 0.093,
+      "stocking": 0.035
+    },
+    "duct-rect-mw10": {
+      "rough": 0.108,
+      "stocking": 0.05
+    },
+    "duct-rect-mw12": {
+      "rough": 0.12,
+      "stocking": 0.05
+    },
+    "duct-rect-mw16": {
+      "rough": 0.147,
+      "stocking": 0.055
+    },
+    "duct-rect-mw20": {
+      "rough": 0.174,
+      "stocking": 0.07
+    },
+    "duct-rect-mw24": {
+      "rough": 0.201,
+      "stocking": 0.075
+    },
+    "duct-rect-mw30": {
+      "rough": 0.234,
+      "stocking": 0.09
+    },
+    "duct-oval": {
+      "rough": 0.14,
+      "stocking": 0.02,
+      "qc": 0.01
+    },
+    "flex-black": {
+      "rough": 0.07,
+      "stocking": 0.02
+    },
+    "flex-silver": {
+      "rough": 0.07,
+      "stocking": 0.02
+    },
+    "flex-black-4": {
+      "rough": 0.045
+    },
+    "flex-black-6": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "flex-black-8": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "flex-black-10": {
+      "rough": 0.08,
+      "stocking": 0.01
+    },
+    "flex-black-12": {
+      "rough": 0.09,
+      "stocking": 0.01
+    },
+    "flex-black-14": {
+      "rough": 0.105,
+      "stocking": 0.015
+    },
+    "flex-silver-4": {
+      "rough": 0.045
+    },
+    "flex-silver-6": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "flex-silver-8": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "flex-silver-10": {
+      "rough": 0.08,
+      "stocking": 0.01
+    },
+    "flex-silver-12": {
+      "rough": 0.09,
+      "stocking": 0.01
+    },
+    "flex-silver-14": {
+      "rough": 0.105,
+      "stocking": 0.015
+    },
+    "flex-black-16": {
+      "rough": 0.115,
+      "stocking": 0.015
+    },
+    "flex-black-18": {
+      "rough": 0.125,
+      "stocking": 0.015
+    },
+    "flex-black-20": {
+      "rough": 0.14,
+      "stocking": 0.02
+    },
+    "flex-silver-16": {
+      "rough": 0.115,
+      "stocking": 0.015
+    },
+    "flex-silver-18": {
+      "rough": 0.125,
+      "stocking": 0.015
+    },
+    "flex-silver-20": {
+      "rough": 0.14,
+      "stocking": 0.02
+    },
+    "duct-round-22": {
+      "rough": 0.21,
+      "stocking": 0.04
+    },
+    "duct-round-24": {
+      "rough": 0.23,
+      "stocking": 0.05
+    },
+    "duct-rect-p36": {
+      "rough": 0.081,
+      "stocking": 0.035
+    },
+    "duct-rect-p48": {
+      "rough": 0.14,
+      "stocking": 0.05
+    },
+    "duct-rect-p60": {
+      "rough": 0.176,
+      "stocking": 0.055
+    },
+    "duct-rect-p72": {
+      "rough": 0.211,
+      "stocking": 0.07
+    },
+    "duct-rect-p96": {
+      "rough": 0.262,
+      "stocking": 0.075,
+      "qc": 0.01
+    },
+    "duct-rect-p120": {
+      "rough": 0.332,
+      "stocking": 0.095,
+      "qc": 0.01
+    },
+    "duct-rect-p144": {
+      "rough": 0.39,
+      "stocking": 0.11,
+      "qc": 0.02
+    },
+    "duct-rect-p168": {
+      "rough": 0.476,
+      "stocking": 0.13,
+      "qc": 0.02
+    }
   },
-
   "fittings": {
     "_note": "Hours per EACH (hrs/EA) fitting. Size-specific keys override base. Rect fittings keyed by min-width class (mwN).",
-    "spiral-90el": { "rough": 0.35, "stocking": 0.05, "qc": 0.02 },
-    "spiral-90el-4": { "rough": 0.2, "stocking": 0.03 },
-    "spiral-90el-5": { "rough": 0.2, "stocking": 0.03 },
-    "spiral-90el-6": { "rough": 0.25, "stocking": 0.04 },
-    "spiral-90el-8": { "rough": 0.3, "stocking": 0.04 },
-    "spiral-90el-10": { "rough": 0.35, "stocking": 0.05 },
-    "spiral-90el-12": { "rough": 0.4, "stocking": 0.05 },
-    "spiral-90el-14": { "rough": 0.5, "stocking": 0.06 },
-    "spiral-90el-16": { "rough": 0.55, "stocking": 0.07 },
-    "spiral-90el-18": { "rough": 0.65, "stocking": 0.08 },
-    "spiral-90el-20": { "rough": 0.75, "stocking": 0.1 },
-    "spiral-45el": { "rough": 0.3, "stocking": 0.05, "qc": 0.02 },
-    "spiral-45el-4": { "rough": 0.18, "stocking": 0.03 },
-    "spiral-45el-6": { "rough": 0.22, "stocking": 0.04 },
-    "spiral-45el-8": { "rough": 0.26, "stocking": 0.04 },
-    "spiral-45el-10": { "rough": 0.3, "stocking": 0.05 },
-    "spiral-45el-12": { "rough": 0.35, "stocking": 0.05 },
-    "spiral-45el-14": { "rough": 0.42, "stocking": 0.06 },
-    "spiral-45el-16": { "rough": 0.48, "stocking": 0.07 },
-    "spiral-45el-18": { "rough": 0.55, "stocking": 0.08 },
-    "spiral-45el-20": { "rough": 0.65, "stocking": 0.1 },
-    "spiral-tee": { "rough": 0.5, "stocking": 0.06, "qc": 0.02 },
-    "spiral-tee-8": { "rough": 0.4, "stocking": 0.05 },
-    "spiral-tee-10": { "rough": 0.45, "stocking": 0.06 },
-    "spiral-tee-12": { "rough": 0.55, "stocking": 0.07 },
-    "spiral-tee-14": { "rough": 0.65, "stocking": 0.08 },
-    "spiral-tee-16": { "rough": 0.75, "stocking": 0.09 },
-    "spiral-tee-18": { "rough": 0.85, "stocking": 0.1 },
-    "spiral-tee-20": { "rough": 1.0, "stocking": 0.12 },
-    "spiral-wye": { "rough": 0.5, "stocking": 0.06, "qc": 0.02 },
-    "spiral-wye-8": { "rough": 0.4, "stocking": 0.05 },
-    "spiral-wye-10": { "rough": 0.45, "stocking": 0.06 },
-    "spiral-wye-12": { "rough": 0.55, "stocking": 0.07 },
-    "spiral-wye-14": { "rough": 0.65, "stocking": 0.08 },
-    "spiral-wye-16": { "rough": 0.75, "stocking": 0.09 },
-    "spiral-wye-18": { "rough": 0.85, "stocking": 0.1 },
-    "spiral-wye-20": { "rough": 1.0, "stocking": 0.12 },
-    "spiral-reducer": { "rough": 0.25, "stocking": 0.04, "qc": 0.01 },
-    "spiral-reducer-6": { "rough": 0.18, "stocking": 0.03 },
-    "spiral-reducer-8": { "rough": 0.2, "stocking": 0.03 },
-    "spiral-reducer-10": { "rough": 0.25, "stocking": 0.04 },
-    "spiral-reducer-12": { "rough": 0.28, "stocking": 0.04 },
-    "spiral-reducer-14": { "rough": 0.32, "stocking": 0.05 },
-    "spiral-reducer-16": { "rough": 0.38, "stocking": 0.05 },
-    "spiral-reducer-18": { "rough": 0.42, "stocking": 0.06 },
-    "spiral-reducer-20": { "rough": 0.5, "stocking": 0.07 },
-    "spiral-endcap": { "rough": 0.1, "stocking": 0.02 },
-    "spiral-endcap-4": { "rough": 0.06, "stocking": 0.01 },
-    "spiral-endcap-6": { "rough": 0.07, "stocking": 0.01 },
-    "spiral-endcap-8": { "rough": 0.08, "stocking": 0.02 },
-    "spiral-endcap-10": { "rough": 0.1, "stocking": 0.02 },
-    "spiral-endcap-12": { "rough": 0.12, "stocking": 0.02 },
-    "spiral-endcap-14": { "rough": 0.14, "stocking": 0.03 },
-    "spiral-endcap-16": { "rough": 0.16, "stocking": 0.03 },
-    "spiral-endcap-18": { "rough": 0.18, "stocking": 0.03 },
-    "spiral-endcap-20": { "rough": 0.2, "stocking": 0.04 },
-    "spiral-coupling": { "rough": 0.12, "stocking": 0.02 },
-    "spiral-spin-in": { "rough": 0.12, "stocking": 0.02 },
-    "spiral-volume-damper": { "rough": 0.15, "stocking": 0.02 },
-    "spiral-volume-damper-4": { "rough": 0.1, "stocking": 0.02 },
-    "spiral-volume-damper-6": { "rough": 0.12, "stocking": 0.02 },
-    "spiral-volume-damper-8": { "rough": 0.15, "stocking": 0.02 },
-    "spiral-volume-damper-10": { "rough": 0.15, "stocking": 0.02 },
-    "spiral-volume-damper-12": { "rough": 0.18, "stocking": 0.03 },
-    "spiral-volume-damper-14": { "rough": 0.2, "stocking": 0.03 },
-    "spiral-volume-damper-16": { "rough": 0.22, "stocking": 0.03 },
-    "spiral-volume-damper-18": { "rough": 0.25, "stocking": 0.03 },
-    "spiral-volume-damper-20": { "rough": 0.28, "stocking": 0.04 },
-    "snaplock-90el": { "rough": 0.30, "stocking": 0.04 },
-    "snaplock-90el-4": { "rough": 0.15, "stocking": 0.02 },
-    "snaplock-90el-5": { "rough": 0.18, "stocking": 0.03 },
-    "snaplock-90el-6": { "rough": 0.20, "stocking": 0.03 },
-    "snaplock-90el-7": { "rough": 0.22, "stocking": 0.03 },
-    "snaplock-90el-8": { "rough": 0.25, "stocking": 0.03 },
-    "snaplock-90el-9": { "rough": 0.28, "stocking": 0.04 },
-    "snaplock-90el-10": { "rough": 0.30, "stocking": 0.04 },
-    "snaplock-90el-12": { "rough": 0.35, "stocking": 0.05 },
-    "snaplock-90el-14": { "rough": 0.42, "stocking": 0.06 },
-    "snaplock-90el-16": { "rough": 0.50, "stocking": 0.07 },
-    "snaplock-90el-18": { "rough": 0.58, "stocking": 0.08 },
-    "snaplock-90el-20": { "rough": 0.65, "stocking": 0.09 },
-    "snaplock-90el-22": { "rough": 0.72, "stocking": 0.10 },
-    "snaplock-90el-24": { "rough": 0.80, "stocking": 0.11 },
-    "snaplock-45el": { "rough": 0.22, "stocking": 0.04, "qc": 0.02 },
-    "snaplock-reducer": { "rough": 0.18, "stocking": 0.03 },
-    "snaplock-starting-collar": { "rough": 0.12, "stocking": 0.02 },
-    "snaplock-spin-in": { "rough": 0.12, "stocking": 0.02 },
-    "snaplock-volume-damper": { "rough": 0.15, "stocking": 0.02 },
-    "snaplock-volume-damper-4": { "rough": 0.1, "stocking": 0.02 },
-    "snaplock-volume-damper-6": { "rough": 0.12, "stocking": 0.02 },
-    "snaplock-volume-damper-8": { "rough": 0.15, "stocking": 0.02 },
-    "snaplock-volume-damper-10": { "rough": 0.15, "stocking": 0.02 },
-    "snaplock-volume-damper-12": { "rough": 0.18, "stocking": 0.03 },
-    "snaplock-volume-damper-14": { "rough": 0.2, "stocking": 0.03 },
-    "snaplock-volume-damper-16": { "rough": 0.22, "stocking": 0.03 },
-    "snaplock-volume-damper-18": { "rough": 0.25, "stocking": 0.03 },
-    "snaplock-volume-damper-20": { "rough": 0.28, "stocking": 0.04 },
-    "rect-90el": { "rough": 0.6, "trim": 0.1, "stocking": 0.06, "qc": 0.02 },
-    "rect-90el-mw6": { "rough": 0.35, "trim": 0.06, "stocking": 0.04 },
-    "rect-90el-mw8": { "rough": 0.4, "trim": 0.07, "stocking": 0.04 },
-    "rect-90el-mw10": { "rough": 0.5, "trim": 0.08, "stocking": 0.05 },
-    "rect-90el-mw12": { "rough": 0.6, "trim": 0.1, "stocking": 0.06 },
-    "rect-90el-mw16": { "rough": 0.75, "trim": 0.12, "stocking": 0.07 },
-    "rect-90el-mw20": { "rough": 0.9, "trim": 0.15, "stocking": 0.08 },
-    "rect-90el-mw24": { "rough": 1.1, "trim": 0.18, "stocking": 0.1 },
-    "rect-90el-mw30": { "rough": 1.3, "trim": 0.22, "stocking": 0.12 },
-    "rect-45el": { "rough": 0.5, "trim": 0.08, "stocking": 0.05, "qc": 0.02 },
-    "rect-45el-mw6": { "rough": 0.3, "trim": 0.05, "stocking": 0.03 },
-    "rect-45el-mw8": { "rough": 0.35, "trim": 0.06, "stocking": 0.04 },
-    "rect-45el-mw10": { "rough": 0.42, "trim": 0.07, "stocking": 0.04 },
-    "rect-45el-mw12": { "rough": 0.5, "trim": 0.08, "stocking": 0.05 },
-    "rect-45el-mw16": { "rough": 0.65, "trim": 0.1, "stocking": 0.06 },
-    "rect-45el-mw20": { "rough": 0.78, "trim": 0.13, "stocking": 0.07 },
-    "rect-45el-mw24": { "rough": 0.95, "trim": 0.16, "stocking": 0.09 },
-    "rect-45el-mw30": { "rough": 1.1, "trim": 0.18, "stocking": 0.1 },
-    "rect-tee": { "rough": 0.75, "trim": 0.12, "stocking": 0.07, "qc": 0.02 },
-    "rect-tee-mw6": { "rough": 0.45, "trim": 0.08, "stocking": 0.04 },
-    "rect-tee-mw8": { "rough": 0.55, "trim": 0.09, "stocking": 0.05 },
-    "rect-tee-mw10": { "rough": 0.65, "trim": 0.1, "stocking": 0.06 },
-    "rect-tee-mw12": { "rough": 0.75, "trim": 0.12, "stocking": 0.07 },
-    "rect-tee-mw16": { "rough": 0.9, "trim": 0.15, "stocking": 0.08 },
-    "rect-tee-mw20": { "rough": 1.1, "trim": 0.18, "stocking": 0.1 },
-    "rect-tee-mw24": { "rough": 1.35, "trim": 0.22, "stocking": 0.12 },
-    "rect-tee-mw30": { "rough": 1.6, "trim": 0.26, "stocking": 0.14 },
-    "rect-wye": { "rough": 0.75, "trim": 0.12, "stocking": 0.07, "qc": 0.02 },
-    "rect-wye-mw6": { "rough": 0.45, "trim": 0.08, "stocking": 0.04 },
-    "rect-wye-mw8": { "rough": 0.55, "trim": 0.09, "stocking": 0.05 },
-    "rect-wye-mw10": { "rough": 0.65, "trim": 0.1, "stocking": 0.06 },
-    "rect-wye-mw12": { "rough": 0.75, "trim": 0.12, "stocking": 0.07 },
-    "rect-wye-mw16": { "rough": 0.9, "trim": 0.15, "stocking": 0.08 },
-    "rect-wye-mw20": { "rough": 1.1, "trim": 0.18, "stocking": 0.1 },
-    "rect-wye-mw24": { "rough": 1.35, "trim": 0.22, "stocking": 0.12 },
-    "rect-reducer": { "rough": 0.4, "trim": 0.06, "stocking": 0.04, "qc": 0.01 },
-    "rect-reducer-mw6": { "rough": 0.25, "trim": 0.04, "stocking": 0.03 },
-    "rect-reducer-mw8": { "rough": 0.3, "trim": 0.05, "stocking": 0.03 },
-    "rect-reducer-mw10": { "rough": 0.35, "trim": 0.06, "stocking": 0.04 },
-    "rect-reducer-mw12": { "rough": 0.4, "trim": 0.06, "stocking": 0.04 },
-    "rect-reducer-mw16": { "rough": 0.5, "trim": 0.08, "stocking": 0.05 },
-    "rect-reducer-mw20": { "rough": 0.6, "trim": 0.1, "stocking": 0.06 },
-    "rect-reducer-mw24": { "rough": 0.72, "trim": 0.12, "stocking": 0.07 },
-    "rect-eccReducer": { "rough": 0.45, "trim": 0.07, "stocking": 0.04, "qc": 0.01 },
-    "rect-endcap": { "rough": 0.14, "stocking": 0.02 },
-    "rect-endcap-mw6": { "rough": 0.1, "stocking": 0.01 },
-    "rect-endcap-mw12": { "rough": 0.1, "stocking": 0.01 },
-    "rect-endcap-mw20": { "rough": 0.14, "stocking": 0.02 },
-    "rect-endcap-mw30": { "rough": 0.18, "stocking": 0.02 },
-    "rect-transition": { "rough": 0.45, "trim": 0.07, "stocking": 0.04, "qc": 0.01 },
-    "rect-transition-mw6": { "rough": 0.28, "trim": 0.05, "stocking": 0.03 },
-    "rect-transition-mw10": { "rough": 0.38, "trim": 0.06, "stocking": 0.04 },
-    "rect-transition-mw16": { "rough": 0.52, "trim": 0.08, "stocking": 0.05 },
-    "rect-transition-mw24": { "rough": 0.7, "trim": 0.12, "stocking": 0.07 },
-    "rect-sqwing": { "rough": 0.71, "stocking": 0.07 },
-    "rect-sqwing-mw6": { "rough": 0.29, "stocking": 0.03 },
-    "rect-sqwing-mw8": { "rough": 0.44, "stocking": 0.04 },
-    "rect-sqwing-mw10": { "rough": 0.57, "stocking": 0.05 },
-    "rect-sqwing-mw12": { "rough": 0.71, "stocking": 0.07 },
-    "rect-sqwing-mw16": { "rough": 0.99, "stocking": 0.09 },
-    "rect-sqwing-mw20": { "rough": 1.37, "stocking": 0.13 },
-    "rect-sqwing-mw24": { "rough": 1.54, "stocking": 0.14 },
-    "rect-sqwing-mw30": { "rough": 1.63, "stocking": 0.15 },
-    "rectTap": { "rough": 0.3, "trim": 0.05, "stocking": 0.03, "qc": 0.01 },
-    "rectTap-mw6": { "rough": 0.2, "trim": 0.03, "stocking": 0.02 },
-    "rectTap-mw10": { "rough": 0.28, "trim": 0.05, "stocking": 0.03 },
-    "rectTap-mw16": { "rough": 0.38, "trim": 0.06, "stocking": 0.04 },
-    "rectTap-mw24": { "rough": 0.5, "trim": 0.08, "stocking": 0.05 },
-    "rect-plenum": { "rough": 0.75, "trim": 0.12, "stocking": 0.06 },
-    "rect-flex-conn": { "rough": 0.11, "stocking": 0.01 },
-    "rect-flex-conn-mw6": { "rough": 0.08, "stocking": 0.01 },
-    "rect-flex-conn-mw8": { "rough": 0.09, "stocking": 0.01 },
-    "rect-flex-conn-mw9": { "rough": 0.11, "stocking": 0.01 },
-    "rect-flex-conn-mw12": { "rough": 0.13, "stocking": 0.01 },
-    "rect-flex-conn-mw16": { "rough": 0.15, "stocking": 0.01 },
-    "rect-flex-conn-mw20": { "rough": 0.19, "stocking": 0.02 },
-    "rect-flex-conn-mw24": { "rough": 0.22, "stocking": 0.02 },
-    "rect-flex-conn-mw30": { "rough": 0.26, "stocking": 0.02 },
-    "rect-lateral": { "rough": 0.65, "trim": 0.1, "stocking": 0.06, "qc": 0.02 },
-    "boot": { "rough": 0.2, "trim": 0.05, "stocking": 0.02 },
-    "snaplock-tee": { "rough": 0.4, "stocking": 0.05, "qc": 0.02 },
-    "snaplock-wye": { "rough": 0.4, "stocking": 0.05, "qc": 0.02 },
-    "snaplock-endcap": { "rough": 0.08, "stocking": 0.02 },
-    "snaplock-coupling": { "rough": 0.1, "stocking": 0.02 },
-    "spiral-90el-7": { "rough": 0.27, "stocking": 0.04 },
-    "spiral-90el-9": { "rough": 0.32, "stocking": 0.04 },
-    "spiral-90el-22": { "rough": 0.8, "stocking": 0.1 },
-    "spiral-90el-24": { "rough": 0.85, "stocking": 0.12 },
-    "spiral-45el-5": { "rough": 0.2, "stocking": 0.03 },
-    "spiral-45el-7": { "rough": 0.24, "stocking": 0.04 },
-    "spiral-45el-9": { "rough": 0.28, "stocking": 0.04 },
-    "spiral-45el-22": { "rough": 0.6, "stocking": 0.09 },
-    "spiral-45el-24": { "rough": 0.7, "stocking": 0.1 },
-    "spiral-tee-4": { "rough": 0.28, "stocking": 0.04 },
-    "spiral-tee-5": { "rough": 0.3, "stocking": 0.04 },
-    "spiral-tee-6": { "rough": 0.35, "stocking": 0.05 },
-    "spiral-tee-7": { "rough": 0.38, "stocking": 0.05 },
-    "spiral-tee-9": { "rough": 0.42, "stocking": 0.06 },
-    "spiral-tee-22": { "rough": 1.1, "stocking": 0.13 },
-    "spiral-tee-24": { "rough": 1.2, "stocking": 0.15 },
-    "spiral-wye-4": { "rough": 0.28, "stocking": 0.04 },
-    "spiral-wye-5": { "rough": 0.3, "stocking": 0.04 },
-    "spiral-wye-6": { "rough": 0.35, "stocking": 0.05 },
-    "spiral-wye-7": { "rough": 0.38, "stocking": 0.05 },
-    "spiral-wye-9": { "rough": 0.42, "stocking": 0.06 },
-    "spiral-wye-22": { "rough": 1.1, "stocking": 0.13 },
-    "spiral-wye-24": { "rough": 1.2, "stocking": 0.15 },
-    "spiral-reducer-4": { "rough": 0.15, "stocking": 0.02 },
-    "spiral-reducer-5": { "rough": 0.16, "stocking": 0.03 },
-    "spiral-reducer-7": { "rough": 0.19, "stocking": 0.03 },
-    "spiral-reducer-9": { "rough": 0.22, "stocking": 0.03 },
-    "spiral-reducer-22": { "rough": 0.45, "stocking": 0.06 },
-    "spiral-reducer-24": { "rough": 0.52, "stocking": 0.07 },
-    "spiral-endcap-5": { "rough": 0.07, "stocking": 0.01 },
-    "spiral-endcap-7": { "rough": 0.08, "stocking": 0.02 },
-    "spiral-endcap-9": { "rough": 0.09, "stocking": 0.02 },
-    "spiral-endcap-22": { "rough": 0.19, "stocking": 0.04 },
-    "spiral-endcap-24": { "rough": 0.22, "stocking": 0.04 },
-    "rect-wye-mw30": { "rough": 1.6, "trim": 0.26, "stocking": 0.14 },
-    "rect-reducer-mw30": { "rough": 0.85, "trim": 0.14, "stocking": 0.08 },
-    "rect-endcap-mw8": { "rough": 0.1, "stocking": 0.01 },
-    "rect-endcap-mw10": { "rough": 0.1, "stocking": 0.01 },
-    "rect-endcap-mw16": { "rough": 0.14, "stocking": 0.02 },
-    "rect-endcap-mw24": { "rough": 0.14, "stocking": 0.02 },
-    "rect-transition-mw8": { "rough": 0.32, "trim": 0.05, "stocking": 0.03 },
-    "rect-transition-mw12": { "rough": 0.42, "trim": 0.07, "stocking": 0.04 },
-    "rect-transition-mw20": { "rough": 0.6, "trim": 0.1, "stocking": 0.06 },
-    "rect-transition-mw30": { "rough": 0.82, "trim": 0.14, "stocking": 0.08 },
-    "rectTap-mw8": { "rough": 0.24, "trim": 0.04, "stocking": 0.02 },
-    "rectTap-mw12": { "rough": 0.32, "trim": 0.05, "stocking": 0.03 },
-    "rectTap-mw20": { "rough": 0.42, "trim": 0.07, "stocking": 0.04 },
-    "rectTap-mw30": { "rough": 0.58, "trim": 0.09, "stocking": 0.06 },
-    "rect-tapIncreasedArea": { "rough": 0.42, "trim": 0.07, "stocking": 0.04, "qc": 0.02 },
-    "rect-tapIncreasedArea-mw8": { "rough": 0.32, "trim": 0.05, "stocking": 0.03 },
-    "rect-tapIncreasedArea-mw12": { "rough": 0.42, "trim": 0.07, "stocking": 0.04 },
-    "rect-tapIncreasedArea-mw20": { "rough": 0.55, "trim": 0.09, "stocking": 0.05 },
-    "rect-tapIncreasedArea-mw30": { "rough": 0.72, "trim": 0.12, "stocking": 0.07 },
-    "spiral-saddle45y": { "rough": 0.45, "stocking": 0.05, "qc": 0.02 },
-    "spiral-saddle45y-4": { "rough": 0.28, "stocking": 0.04 },
-    "spiral-saddle45y-5": { "rough": 0.3, "stocking": 0.04 },
-    "spiral-saddle45y-6": { "rough": 0.35, "stocking": 0.05 },
-    "spiral-saddle45y-7": { "rough": 0.38, "stocking": 0.05 },
-    "spiral-saddle45y-8": { "rough": 0.4, "stocking": 0.05 },
-    "spiral-saddle45y-9": { "rough": 0.42, "stocking": 0.06 },
-    "spiral-saddle45y-10": { "rough": 0.45, "stocking": 0.06 },
-    "spiral-saddle45y-12": { "rough": 0.55, "stocking": 0.07 },
-    "spiral-saddle45y-14": { "rough": 0.65, "stocking": 0.08 },
-    "spiral-saddle45y-16": { "rough": 0.75, "stocking": 0.09 },
-    "spiral-saddle45y-18": { "rough": 0.85, "stocking": 0.1 },
-    "spiral-saddle45y-20": { "rough": 1.0, "stocking": 0.12 },
-    "spiral-saddle45y-22": { "rough": 1.1, "stocking": 0.13 },
-    "spiral-saddle45y-24": { "rough": 1.2, "stocking": 0.15 },
-    "snaplock-saddle45y": { "rough": 0.4, "stocking": 0.05, "qc": 0.02 },
-    "spiral-22el": { "rough": 0.25, "stocking": 0.04, "qc": 0.02 },
-    "spiral-22el-4": { "rough": 0.15, "stocking": 0.02 },
-    "spiral-22el-6": { "rough": 0.18, "stocking": 0.03 },
-    "spiral-22el-8": { "rough": 0.22, "stocking": 0.03 },
-    "spiral-22el-10": { "rough": 0.25, "stocking": 0.04 },
-    "spiral-22el-12": { "rough": 0.3, "stocking": 0.04 },
-    "spiral-22el-14": { "rough": 0.35, "stocking": 0.05 },
-    "spiral-22el-16": { "rough": 0.4, "stocking": 0.06 },
-    "spiral-22el-18": { "rough": 0.48, "stocking": 0.07 },
-    "spiral-22el-20": { "rough": 0.55, "stocking": 0.08 },
-    "snaplock-22el": { "rough": 0.2, "stocking": 0.03, "qc": 0.02 },
-    "rect-22el": { "rough": 0.45, "trim": 0.07, "stocking": 0.04, "qc": 0.02 },
-    "rect-22el-mw6": { "rough": 0.28, "trim": 0.04, "stocking": 0.03 },
-    "rect-22el-mw8": { "rough": 0.32, "trim": 0.05, "stocking": 0.03 },
-    "rect-22el-mw10": { "rough": 0.38, "trim": 0.06, "stocking": 0.04 },
-    "rect-22el-mw12": { "rough": 0.45, "trim": 0.07, "stocking": 0.04 },
-    "rect-22el-mw16": { "rough": 0.55, "trim": 0.09, "stocking": 0.05 },
-    "rect-22el-mw20": { "rough": 0.68, "trim": 0.11, "stocking": 0.06 },
-    "rect-22el-mw24": { "rough": 0.82, "trim": 0.14, "stocking": 0.08 },
-    "rect-22el-mw30": { "rough": 0.95, "trim": 0.16, "stocking": 0.09 }
+    "spiral-90el": {
+      "rough": 0.35,
+      "stocking": 0.05,
+      "qc": 0.02
+    },
+    "spiral-90el-4": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "spiral-90el-5": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "spiral-90el-6": {
+      "rough": 0.25,
+      "stocking": 0.04
+    },
+    "spiral-90el-8": {
+      "rough": 0.3,
+      "stocking": 0.04
+    },
+    "spiral-90el-10": {
+      "rough": 0.35,
+      "stocking": 0.05
+    },
+    "spiral-90el-12": {
+      "rough": 0.4,
+      "stocking": 0.05
+    },
+    "spiral-90el-14": {
+      "rough": 0.5,
+      "stocking": 0.06
+    },
+    "spiral-90el-16": {
+      "rough": 0.55,
+      "stocking": 0.07
+    },
+    "spiral-90el-18": {
+      "rough": 0.65,
+      "stocking": 0.08
+    },
+    "spiral-90el-20": {
+      "rough": 0.75,
+      "stocking": 0.1
+    },
+    "spiral-45el": {
+      "rough": 0.3,
+      "stocking": 0.05,
+      "qc": 0.02
+    },
+    "spiral-45el-4": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "spiral-45el-6": {
+      "rough": 0.22,
+      "stocking": 0.04
+    },
+    "spiral-45el-8": {
+      "rough": 0.26,
+      "stocking": 0.04
+    },
+    "spiral-45el-10": {
+      "rough": 0.3,
+      "stocking": 0.05
+    },
+    "spiral-45el-12": {
+      "rough": 0.35,
+      "stocking": 0.05
+    },
+    "spiral-45el-14": {
+      "rough": 0.42,
+      "stocking": 0.06
+    },
+    "spiral-45el-16": {
+      "rough": 0.48,
+      "stocking": 0.07
+    },
+    "spiral-45el-18": {
+      "rough": 0.55,
+      "stocking": 0.08
+    },
+    "spiral-45el-20": {
+      "rough": 0.65,
+      "stocking": 0.1
+    },
+    "spiral-tee": {
+      "rough": 0.5,
+      "stocking": 0.06,
+      "qc": 0.02
+    },
+    "spiral-tee-8": {
+      "rough": 0.4,
+      "stocking": 0.05
+    },
+    "spiral-tee-10": {
+      "rough": 0.45,
+      "stocking": 0.06
+    },
+    "spiral-tee-12": {
+      "rough": 0.55,
+      "stocking": 0.07
+    },
+    "spiral-tee-14": {
+      "rough": 0.65,
+      "stocking": 0.08
+    },
+    "spiral-tee-16": {
+      "rough": 0.75,
+      "stocking": 0.09
+    },
+    "spiral-tee-18": {
+      "rough": 0.85,
+      "stocking": 0.1
+    },
+    "spiral-tee-20": {
+      "rough": 1,
+      "stocking": 0.12
+    },
+    "spiral-wye": {
+      "rough": 0.5,
+      "stocking": 0.06,
+      "qc": 0.02
+    },
+    "spiral-wye-8": {
+      "rough": 0.4,
+      "stocking": 0.05
+    },
+    "spiral-wye-10": {
+      "rough": 0.45,
+      "stocking": 0.06
+    },
+    "spiral-wye-12": {
+      "rough": 0.55,
+      "stocking": 0.07
+    },
+    "spiral-wye-14": {
+      "rough": 0.65,
+      "stocking": 0.08
+    },
+    "spiral-wye-16": {
+      "rough": 0.75,
+      "stocking": 0.09
+    },
+    "spiral-wye-18": {
+      "rough": 0.85,
+      "stocking": 0.1
+    },
+    "spiral-wye-20": {
+      "rough": 1,
+      "stocking": 0.12
+    },
+    "spiral-reducer": {
+      "rough": 0.25,
+      "stocking": 0.04,
+      "qc": 0.01
+    },
+    "spiral-reducer-6": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "spiral-reducer-8": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "spiral-reducer-10": {
+      "rough": 0.25,
+      "stocking": 0.04
+    },
+    "spiral-reducer-12": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "spiral-reducer-14": {
+      "rough": 0.32,
+      "stocking": 0.05
+    },
+    "spiral-reducer-16": {
+      "rough": 0.38,
+      "stocking": 0.05
+    },
+    "spiral-reducer-18": {
+      "rough": 0.42,
+      "stocking": 0.06
+    },
+    "spiral-reducer-20": {
+      "rough": 0.5,
+      "stocking": 0.07
+    },
+    "spiral-endcap": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "spiral-endcap-4": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "spiral-endcap-6": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "spiral-endcap-8": {
+      "rough": 0.08,
+      "stocking": 0.02
+    },
+    "spiral-endcap-10": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "spiral-endcap-12": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "spiral-endcap-14": {
+      "rough": 0.14,
+      "stocking": 0.03
+    },
+    "spiral-endcap-16": {
+      "rough": 0.16,
+      "stocking": 0.03
+    },
+    "spiral-endcap-18": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "spiral-endcap-20": {
+      "rough": 0.2,
+      "stocking": 0.04
+    },
+    "spiral-coupling": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "spiral-spin-in": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "spiral-volume-damper": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "spiral-volume-damper-4": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "spiral-volume-damper-6": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "spiral-volume-damper-8": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "spiral-volume-damper-10": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "spiral-volume-damper-12": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "spiral-volume-damper-14": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "spiral-volume-damper-16": {
+      "rough": 0.22,
+      "stocking": 0.03
+    },
+    "spiral-volume-damper-18": {
+      "rough": 0.25,
+      "stocking": 0.03
+    },
+    "spiral-volume-damper-20": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "snaplock-90el": {
+      "rough": 0.3,
+      "stocking": 0.04
+    },
+    "snaplock-90el-4": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "snaplock-90el-5": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "snaplock-90el-6": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "snaplock-90el-7": {
+      "rough": 0.22,
+      "stocking": 0.03
+    },
+    "snaplock-90el-8": {
+      "rough": 0.25,
+      "stocking": 0.03
+    },
+    "snaplock-90el-9": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "snaplock-90el-10": {
+      "rough": 0.3,
+      "stocking": 0.04
+    },
+    "snaplock-90el-12": {
+      "rough": 0.35,
+      "stocking": 0.05
+    },
+    "snaplock-90el-14": {
+      "rough": 0.42,
+      "stocking": 0.06
+    },
+    "snaplock-90el-16": {
+      "rough": 0.5,
+      "stocking": 0.07
+    },
+    "snaplock-90el-18": {
+      "rough": 0.58,
+      "stocking": 0.08
+    },
+    "snaplock-90el-20": {
+      "rough": 0.65,
+      "stocking": 0.09
+    },
+    "snaplock-90el-22": {
+      "rough": 0.72,
+      "stocking": 0.1
+    },
+    "snaplock-90el-24": {
+      "rough": 0.8,
+      "stocking": 0.11
+    },
+    "snaplock-45el": {
+      "rough": 0.22,
+      "stocking": 0.04,
+      "qc": 0.02
+    },
+    "snaplock-reducer": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "snaplock-starting-collar": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "snaplock-spin-in": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "snaplock-volume-damper": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "snaplock-volume-damper-4": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "snaplock-volume-damper-6": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "snaplock-volume-damper-8": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "snaplock-volume-damper-10": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "snaplock-volume-damper-12": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "snaplock-volume-damper-14": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "snaplock-volume-damper-16": {
+      "rough": 0.22,
+      "stocking": 0.03
+    },
+    "snaplock-volume-damper-18": {
+      "rough": 0.25,
+      "stocking": 0.03
+    },
+    "snaplock-volume-damper-20": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "rect-90el": {
+      "rough": 0.6,
+      "trim": 0.1,
+      "stocking": 0.06,
+      "qc": 0.02
+    },
+    "rect-90el-mw6": {
+      "rough": 0.35,
+      "trim": 0.06,
+      "stocking": 0.04
+    },
+    "rect-90el-mw8": {
+      "rough": 0.4,
+      "trim": 0.07,
+      "stocking": 0.04
+    },
+    "rect-90el-mw10": {
+      "rough": 0.5,
+      "trim": 0.08,
+      "stocking": 0.05
+    },
+    "rect-90el-mw12": {
+      "rough": 0.6,
+      "trim": 0.1,
+      "stocking": 0.06
+    },
+    "rect-90el-mw16": {
+      "rough": 0.75,
+      "trim": 0.12,
+      "stocking": 0.07
+    },
+    "rect-90el-mw20": {
+      "rough": 0.9,
+      "trim": 0.15,
+      "stocking": 0.08
+    },
+    "rect-90el-mw24": {
+      "rough": 1.1,
+      "trim": 0.18,
+      "stocking": 0.1
+    },
+    "rect-90el-mw30": {
+      "rough": 1.3,
+      "trim": 0.22,
+      "stocking": 0.12
+    },
+    "rect-45el": {
+      "rough": 0.5,
+      "trim": 0.08,
+      "stocking": 0.05,
+      "qc": 0.02
+    },
+    "rect-45el-mw6": {
+      "rough": 0.3,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rect-45el-mw8": {
+      "rough": 0.35,
+      "trim": 0.06,
+      "stocking": 0.04
+    },
+    "rect-45el-mw10": {
+      "rough": 0.42,
+      "trim": 0.07,
+      "stocking": 0.04
+    },
+    "rect-45el-mw12": {
+      "rough": 0.5,
+      "trim": 0.08,
+      "stocking": 0.05
+    },
+    "rect-45el-mw16": {
+      "rough": 0.65,
+      "trim": 0.1,
+      "stocking": 0.06
+    },
+    "rect-45el-mw20": {
+      "rough": 0.78,
+      "trim": 0.13,
+      "stocking": 0.07
+    },
+    "rect-45el-mw24": {
+      "rough": 0.95,
+      "trim": 0.16,
+      "stocking": 0.09
+    },
+    "rect-45el-mw30": {
+      "rough": 1.1,
+      "trim": 0.18,
+      "stocking": 0.1
+    },
+    "rect-tee": {
+      "rough": 0.75,
+      "trim": 0.12,
+      "stocking": 0.07,
+      "qc": 0.02
+    },
+    "rect-tee-mw6": {
+      "rough": 0.45,
+      "trim": 0.08,
+      "stocking": 0.04
+    },
+    "rect-tee-mw8": {
+      "rough": 0.55,
+      "trim": 0.09,
+      "stocking": 0.05
+    },
+    "rect-tee-mw10": {
+      "rough": 0.65,
+      "trim": 0.1,
+      "stocking": 0.06
+    },
+    "rect-tee-mw12": {
+      "rough": 0.75,
+      "trim": 0.12,
+      "stocking": 0.07
+    },
+    "rect-tee-mw16": {
+      "rough": 0.9,
+      "trim": 0.15,
+      "stocking": 0.08
+    },
+    "rect-tee-mw20": {
+      "rough": 1.1,
+      "trim": 0.18,
+      "stocking": 0.1
+    },
+    "rect-tee-mw24": {
+      "rough": 1.35,
+      "trim": 0.22,
+      "stocking": 0.12
+    },
+    "rect-tee-mw30": {
+      "rough": 1.6,
+      "trim": 0.26,
+      "stocking": 0.14
+    },
+    "rect-wye": {
+      "rough": 0.75,
+      "trim": 0.12,
+      "stocking": 0.07,
+      "qc": 0.02
+    },
+    "rect-wye-mw6": {
+      "rough": 0.45,
+      "trim": 0.08,
+      "stocking": 0.04
+    },
+    "rect-wye-mw8": {
+      "rough": 0.55,
+      "trim": 0.09,
+      "stocking": 0.05
+    },
+    "rect-wye-mw10": {
+      "rough": 0.65,
+      "trim": 0.1,
+      "stocking": 0.06
+    },
+    "rect-wye-mw12": {
+      "rough": 0.75,
+      "trim": 0.12,
+      "stocking": 0.07
+    },
+    "rect-wye-mw16": {
+      "rough": 0.9,
+      "trim": 0.15,
+      "stocking": 0.08
+    },
+    "rect-wye-mw20": {
+      "rough": 1.1,
+      "trim": 0.18,
+      "stocking": 0.1
+    },
+    "rect-wye-mw24": {
+      "rough": 1.35,
+      "trim": 0.22,
+      "stocking": 0.12
+    },
+    "rect-reducer": {
+      "rough": 0.4,
+      "trim": 0.06,
+      "stocking": 0.04,
+      "qc": 0.01
+    },
+    "rect-reducer-mw6": {
+      "rough": 0.25,
+      "trim": 0.04,
+      "stocking": 0.03
+    },
+    "rect-reducer-mw8": {
+      "rough": 0.3,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rect-reducer-mw10": {
+      "rough": 0.35,
+      "trim": 0.06,
+      "stocking": 0.04
+    },
+    "rect-reducer-mw12": {
+      "rough": 0.4,
+      "trim": 0.06,
+      "stocking": 0.04
+    },
+    "rect-reducer-mw16": {
+      "rough": 0.5,
+      "trim": 0.08,
+      "stocking": 0.05
+    },
+    "rect-reducer-mw20": {
+      "rough": 0.6,
+      "trim": 0.1,
+      "stocking": 0.06
+    },
+    "rect-reducer-mw24": {
+      "rough": 0.72,
+      "trim": 0.12,
+      "stocking": 0.07
+    },
+    "rect-eccReducer": {
+      "rough": 0.45,
+      "trim": 0.07,
+      "stocking": 0.04,
+      "qc": 0.01
+    },
+    "rect-endcap": {
+      "rough": 0.14,
+      "stocking": 0.02
+    },
+    "rect-endcap-mw6": {
+      "rough": 0.1,
+      "stocking": 0.01
+    },
+    "rect-endcap-mw12": {
+      "rough": 0.1,
+      "stocking": 0.01
+    },
+    "rect-endcap-mw20": {
+      "rough": 0.14,
+      "stocking": 0.02
+    },
+    "rect-endcap-mw30": {
+      "rough": 0.18,
+      "stocking": 0.02
+    },
+    "rect-transition": {
+      "rough": 0.45,
+      "trim": 0.07,
+      "stocking": 0.04,
+      "qc": 0.01
+    },
+    "rect-transition-mw6": {
+      "rough": 0.28,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rect-transition-mw10": {
+      "rough": 0.38,
+      "trim": 0.06,
+      "stocking": 0.04
+    },
+    "rect-transition-mw16": {
+      "rough": 0.52,
+      "trim": 0.08,
+      "stocking": 0.05
+    },
+    "rect-transition-mw24": {
+      "rough": 0.7,
+      "trim": 0.12,
+      "stocking": 0.07
+    },
+    "rect-sqwing": {
+      "rough": 0.71,
+      "stocking": 0.07
+    },
+    "rect-sqwing-mw6": {
+      "rough": 0.29,
+      "stocking": 0.03
+    },
+    "rect-sqwing-mw8": {
+      "rough": 0.44,
+      "stocking": 0.04
+    },
+    "rect-sqwing-mw10": {
+      "rough": 0.57,
+      "stocking": 0.05
+    },
+    "rect-sqwing-mw12": {
+      "rough": 0.71,
+      "stocking": 0.07
+    },
+    "rect-sqwing-mw16": {
+      "rough": 0.99,
+      "stocking": 0.09
+    },
+    "rect-sqwing-mw20": {
+      "rough": 1.37,
+      "stocking": 0.13
+    },
+    "rect-sqwing-mw24": {
+      "rough": 1.54,
+      "stocking": 0.14
+    },
+    "rect-sqwing-mw30": {
+      "rough": 1.63,
+      "stocking": 0.15
+    },
+    "rectTap": {
+      "rough": 0.3,
+      "trim": 0.05,
+      "stocking": 0.03,
+      "qc": 0.01
+    },
+    "rectTap-mw6": {
+      "rough": 0.2,
+      "trim": 0.03,
+      "stocking": 0.02
+    },
+    "rectTap-mw10": {
+      "rough": 0.28,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rectTap-mw16": {
+      "rough": 0.38,
+      "trim": 0.06,
+      "stocking": 0.04
+    },
+    "rectTap-mw24": {
+      "rough": 0.5,
+      "trim": 0.08,
+      "stocking": 0.05
+    },
+    "rect-plenum": {
+      "rough": 0.75,
+      "trim": 0.12,
+      "stocking": 0.06
+    },
+    "rect-flex-conn": {
+      "rough": 0.11,
+      "stocking": 0.01
+    },
+    "rect-flex-conn-mw6": {
+      "rough": 0.08,
+      "stocking": 0.01
+    },
+    "rect-flex-conn-mw8": {
+      "rough": 0.09,
+      "stocking": 0.01
+    },
+    "rect-flex-conn-mw9": {
+      "rough": 0.11,
+      "stocking": 0.01
+    },
+    "rect-flex-conn-mw12": {
+      "rough": 0.13,
+      "stocking": 0.01
+    },
+    "rect-flex-conn-mw16": {
+      "rough": 0.15,
+      "stocking": 0.01
+    },
+    "rect-flex-conn-mw20": {
+      "rough": 0.19,
+      "stocking": 0.02
+    },
+    "rect-flex-conn-mw24": {
+      "rough": 0.22,
+      "stocking": 0.02
+    },
+    "rect-flex-conn-mw30": {
+      "rough": 0.26,
+      "stocking": 0.02
+    },
+    "rect-lateral": {
+      "rough": 0.65,
+      "trim": 0.1,
+      "stocking": 0.06,
+      "qc": 0.02
+    },
+    "boot": {
+      "rough": 0.2,
+      "trim": 0.05,
+      "stocking": 0.02
+    },
+    "snaplock-tee": {
+      "rough": 0.4,
+      "stocking": 0.05,
+      "qc": 0.02
+    },
+    "snaplock-wye": {
+      "rough": 0.4,
+      "stocking": 0.05,
+      "qc": 0.02
+    },
+    "snaplock-endcap": {
+      "rough": 0.08,
+      "stocking": 0.02
+    },
+    "snaplock-coupling": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "spiral-90el-7": {
+      "rough": 0.27,
+      "stocking": 0.04
+    },
+    "spiral-90el-9": {
+      "rough": 0.32,
+      "stocking": 0.04
+    },
+    "spiral-90el-22": {
+      "rough": 0.8,
+      "stocking": 0.1
+    },
+    "spiral-90el-24": {
+      "rough": 0.85,
+      "stocking": 0.12
+    },
+    "spiral-45el-5": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "spiral-45el-7": {
+      "rough": 0.24,
+      "stocking": 0.04
+    },
+    "spiral-45el-9": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "spiral-45el-22": {
+      "rough": 0.6,
+      "stocking": 0.09
+    },
+    "spiral-45el-24": {
+      "rough": 0.7,
+      "stocking": 0.1
+    },
+    "spiral-tee-4": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "spiral-tee-5": {
+      "rough": 0.3,
+      "stocking": 0.04
+    },
+    "spiral-tee-6": {
+      "rough": 0.35,
+      "stocking": 0.05
+    },
+    "spiral-tee-7": {
+      "rough": 0.38,
+      "stocking": 0.05
+    },
+    "spiral-tee-9": {
+      "rough": 0.42,
+      "stocking": 0.06
+    },
+    "spiral-tee-22": {
+      "rough": 1.1,
+      "stocking": 0.13
+    },
+    "spiral-tee-24": {
+      "rough": 1.2,
+      "stocking": 0.15
+    },
+    "spiral-wye-4": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "spiral-wye-5": {
+      "rough": 0.3,
+      "stocking": 0.04
+    },
+    "spiral-wye-6": {
+      "rough": 0.35,
+      "stocking": 0.05
+    },
+    "spiral-wye-7": {
+      "rough": 0.38,
+      "stocking": 0.05
+    },
+    "spiral-wye-9": {
+      "rough": 0.42,
+      "stocking": 0.06
+    },
+    "spiral-wye-22": {
+      "rough": 1.1,
+      "stocking": 0.13
+    },
+    "spiral-wye-24": {
+      "rough": 1.2,
+      "stocking": 0.15
+    },
+    "spiral-reducer-4": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "spiral-reducer-5": {
+      "rough": 0.16,
+      "stocking": 0.03
+    },
+    "spiral-reducer-7": {
+      "rough": 0.19,
+      "stocking": 0.03
+    },
+    "spiral-reducer-9": {
+      "rough": 0.22,
+      "stocking": 0.03
+    },
+    "spiral-reducer-22": {
+      "rough": 0.45,
+      "stocking": 0.06
+    },
+    "spiral-reducer-24": {
+      "rough": 0.52,
+      "stocking": 0.07
+    },
+    "spiral-endcap-5": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "spiral-endcap-7": {
+      "rough": 0.08,
+      "stocking": 0.02
+    },
+    "spiral-endcap-9": {
+      "rough": 0.09,
+      "stocking": 0.02
+    },
+    "spiral-endcap-22": {
+      "rough": 0.19,
+      "stocking": 0.04
+    },
+    "spiral-endcap-24": {
+      "rough": 0.22,
+      "stocking": 0.04
+    },
+    "rect-wye-mw30": {
+      "rough": 1.6,
+      "trim": 0.26,
+      "stocking": 0.14
+    },
+    "rect-reducer-mw30": {
+      "rough": 0.85,
+      "trim": 0.14,
+      "stocking": 0.08
+    },
+    "rect-endcap-mw8": {
+      "rough": 0.1,
+      "stocking": 0.01
+    },
+    "rect-endcap-mw10": {
+      "rough": 0.1,
+      "stocking": 0.01
+    },
+    "rect-endcap-mw16": {
+      "rough": 0.14,
+      "stocking": 0.02
+    },
+    "rect-endcap-mw24": {
+      "rough": 0.14,
+      "stocking": 0.02
+    },
+    "rect-transition-mw8": {
+      "rough": 0.32,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rect-transition-mw12": {
+      "rough": 0.42,
+      "trim": 0.07,
+      "stocking": 0.04
+    },
+    "rect-transition-mw20": {
+      "rough": 0.6,
+      "trim": 0.1,
+      "stocking": 0.06
+    },
+    "rect-transition-mw30": {
+      "rough": 0.82,
+      "trim": 0.14,
+      "stocking": 0.08
+    },
+    "rectTap-mw8": {
+      "rough": 0.24,
+      "trim": 0.04,
+      "stocking": 0.02
+    },
+    "rectTap-mw12": {
+      "rough": 0.32,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rectTap-mw20": {
+      "rough": 0.42,
+      "trim": 0.07,
+      "stocking": 0.04
+    },
+    "rectTap-mw30": {
+      "rough": 0.58,
+      "trim": 0.09,
+      "stocking": 0.06
+    },
+    "rect-tapIncreasedArea": {
+      "rough": 0.42,
+      "trim": 0.07,
+      "stocking": 0.04,
+      "qc": 0.02
+    },
+    "rect-tapIncreasedArea-mw8": {
+      "rough": 0.32,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rect-tapIncreasedArea-mw12": {
+      "rough": 0.42,
+      "trim": 0.07,
+      "stocking": 0.04
+    },
+    "rect-tapIncreasedArea-mw20": {
+      "rough": 0.55,
+      "trim": 0.09,
+      "stocking": 0.05
+    },
+    "rect-tapIncreasedArea-mw30": {
+      "rough": 0.72,
+      "trim": 0.12,
+      "stocking": 0.07
+    },
+    "spiral-saddle45y": {
+      "rough": 0.45,
+      "stocking": 0.05,
+      "qc": 0.02
+    },
+    "spiral-saddle45y-4": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "spiral-saddle45y-5": {
+      "rough": 0.3,
+      "stocking": 0.04
+    },
+    "spiral-saddle45y-6": {
+      "rough": 0.35,
+      "stocking": 0.05
+    },
+    "spiral-saddle45y-7": {
+      "rough": 0.38,
+      "stocking": 0.05
+    },
+    "spiral-saddle45y-8": {
+      "rough": 0.4,
+      "stocking": 0.05
+    },
+    "spiral-saddle45y-9": {
+      "rough": 0.42,
+      "stocking": 0.06
+    },
+    "spiral-saddle45y-10": {
+      "rough": 0.45,
+      "stocking": 0.06
+    },
+    "spiral-saddle45y-12": {
+      "rough": 0.55,
+      "stocking": 0.07
+    },
+    "spiral-saddle45y-14": {
+      "rough": 0.65,
+      "stocking": 0.08
+    },
+    "spiral-saddle45y-16": {
+      "rough": 0.75,
+      "stocking": 0.09
+    },
+    "spiral-saddle45y-18": {
+      "rough": 0.85,
+      "stocking": 0.1
+    },
+    "spiral-saddle45y-20": {
+      "rough": 1,
+      "stocking": 0.12
+    },
+    "spiral-saddle45y-22": {
+      "rough": 1.1,
+      "stocking": 0.13
+    },
+    "spiral-saddle45y-24": {
+      "rough": 1.2,
+      "stocking": 0.15
+    },
+    "snaplock-saddle45y": {
+      "rough": 0.4,
+      "stocking": 0.05,
+      "qc": 0.02
+    },
+    "spiral-22el": {
+      "rough": 0.25,
+      "stocking": 0.04,
+      "qc": 0.02
+    },
+    "spiral-22el-4": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "spiral-22el-6": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "spiral-22el-8": {
+      "rough": 0.22,
+      "stocking": 0.03
+    },
+    "spiral-22el-10": {
+      "rough": 0.25,
+      "stocking": 0.04
+    },
+    "spiral-22el-12": {
+      "rough": 0.3,
+      "stocking": 0.04
+    },
+    "spiral-22el-14": {
+      "rough": 0.35,
+      "stocking": 0.05
+    },
+    "spiral-22el-16": {
+      "rough": 0.4,
+      "stocking": 0.06
+    },
+    "spiral-22el-18": {
+      "rough": 0.48,
+      "stocking": 0.07
+    },
+    "spiral-22el-20": {
+      "rough": 0.55,
+      "stocking": 0.08
+    },
+    "snaplock-22el": {
+      "rough": 0.2,
+      "stocking": 0.03,
+      "qc": 0.02
+    },
+    "rect-22el": {
+      "rough": 0.45,
+      "trim": 0.07,
+      "stocking": 0.04,
+      "qc": 0.02
+    },
+    "rect-22el-mw6": {
+      "rough": 0.28,
+      "trim": 0.04,
+      "stocking": 0.03
+    },
+    "rect-22el-mw8": {
+      "rough": 0.32,
+      "trim": 0.05,
+      "stocking": 0.03
+    },
+    "rect-22el-mw10": {
+      "rough": 0.38,
+      "trim": 0.06,
+      "stocking": 0.04
+    },
+    "rect-22el-mw12": {
+      "rough": 0.45,
+      "trim": 0.07,
+      "stocking": 0.04
+    },
+    "rect-22el-mw16": {
+      "rough": 0.55,
+      "trim": 0.09,
+      "stocking": 0.05
+    },
+    "rect-22el-mw20": {
+      "rough": 0.68,
+      "trim": 0.11,
+      "stocking": 0.06
+    },
+    "rect-22el-mw24": {
+      "rough": 0.82,
+      "trim": 0.14,
+      "stocking": 0.08
+    },
+    "rect-22el-mw30": {
+      "rough": 0.95,
+      "trim": 0.16,
+      "stocking": 0.09
+    }
   },
-
+  "pipe": {
+    "_note": "Lean commercial HVAC defaults (2026). Runs hrs/LF; elbows hrs/EA. Spec multipliers: Sch40 foam ≈0.95× solid; Sch80 ≈1.15×; CPVC ≈1.05× PVC; hard copper fittings ≈1.15× soft. LF = hang/place only; fittings are separate joints. Hard Cu Type M labor ≈0.97× Type L (legacy copper-hard keys).",
+    "pipe-pvc": {
+      "rough": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-pvc-1/2": {
+      "rough": 0.035,
+      "stocking": 0.007
+    },
+    "pipe-pvc-3/4": {
+      "rough": 0.04,
+      "stocking": 0.008
+    },
+    "pipe-pvc-1": {
+      "rough": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-pvc-1-1/4": {
+      "rough": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-pvc-1-1/2": {
+      "rough": 0.06,
+      "stocking": 0.012
+    },
+    "pipe-cpvc": {
+      "rough": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-cpvc-1/2": {
+      "rough": 0.035,
+      "stocking": 0.007
+    },
+    "pipe-cpvc-3/4": {
+      "rough": 0.04,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-1": {
+      "rough": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-cpvc-1-1/4": {
+      "rough": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-cpvc-1-1/2": {
+      "rough": 0.06,
+      "stocking": 0.012
+    },
+    "pipe-abs": {
+      "rough": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-abs-1/2": {
+      "rough": 0.035,
+      "stocking": 0.007
+    },
+    "pipe-abs-3/4": {
+      "rough": 0.04,
+      "stocking": 0.008
+    },
+    "pipe-abs-1": {
+      "rough": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-abs-1-1/4": {
+      "rough": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-abs-1-1/2": {
+      "rough": 0.06,
+      "stocking": 0.012
+    },
+    "pipe-copper": {
+      "lineset": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-copper-1/4": {
+      "lineset": 0.04,
+      "stocking": 0.008
+    },
+    "pipe-copper-3/8": {
+      "lineset": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-copper-1/2": {
+      "lineset": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-copper-5/8": {
+      "lineset": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-copper-3/4": {
+      "lineset": 0.07,
+      "stocking": 0.012
+    },
+    "pipe-copper-7/8": {
+      "lineset": 0.08,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft": {
+      "lineset": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-1/4": {
+      "lineset": 0.04,
+      "stocking": 0.008
+    },
+    "pipe-copper-soft-3/8": {
+      "lineset": 0.05,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-1/2": {
+      "lineset": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-5/8": {
+      "lineset": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-3/4": {
+      "lineset": 0.07,
+      "stocking": 0.012
+    },
+    "pipe-copper-soft-7/8": {
+      "lineset": 0.08,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard": {
+      "lineset": 0.065,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-1/4": {
+      "lineset": 0.045,
+      "stocking": 0.008
+    },
+    "pipe-copper-hard-3/8": {
+      "lineset": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-1/2": {
+      "lineset": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-5/8": {
+      "lineset": 0.065,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-3/4": {
+      "lineset": 0.075,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-7/8": {
+      "lineset": 0.085,
+      "stocking": 0.015
+    },
+    "pipe-pvc-90el": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-pvc-90el-1/2": {
+      "rough": 0.05,
+      "stocking": 0.008
+    },
+    "pipe-pvc-90el-3/4": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-pvc-90el-1": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-pvc-90el-1-1/4": {
+      "rough": 0.08,
+      "stocking": 0.012
+    },
+    "pipe-pvc-90el-1-1/2": {
+      "rough": 0.09,
+      "stocking": 0.015
+    },
+    "pipe-pvc-ptrap": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "pipe-pvc-ptrap-1/2": {
+      "rough": 0.1,
+      "stocking": 0.015
+    },
+    "pipe-pvc-ptrap-3/4": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "pipe-pvc-ptrap-1": {
+      "rough": 0.14,
+      "stocking": 0.022
+    },
+    "pipe-pvc-ptrap-1-1/4": {
+      "rough": 0.16,
+      "stocking": 0.025
+    },
+    "pipe-pvc-ptrap-1-1/2": {
+      "rough": 0.18,
+      "stocking": 0.028
+    },
+    "pipe-pvc-45el": {
+      "rough": 0.055,
+      "stocking": 0.008
+    },
+    "pipe-pvc-45el-1/2": {
+      "rough": 0.04,
+      "stocking": 0.007
+    },
+    "pipe-pvc-45el-3/4": {
+      "rough": 0.05,
+      "stocking": 0.008
+    },
+    "pipe-pvc-45el-1": {
+      "rough": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-pvc-45el-1-1/4": {
+      "rough": 0.065,
+      "stocking": 0.01
+    },
+    "pipe-pvc-45el-1-1/2": {
+      "rough": 0.075,
+      "stocking": 0.012
+    },
+    "pipe-pvc-22el": {
+      "rough": 0.045,
+      "stocking": 0.007
+    },
+    "pipe-pvc-22el-1/2": {
+      "rough": 0.035,
+      "stocking": 0.006
+    },
+    "pipe-pvc-22el-3/4": {
+      "rough": 0.04,
+      "stocking": 0.007
+    },
+    "pipe-pvc-22el-1": {
+      "rough": 0.045,
+      "stocking": 0.008
+    },
+    "pipe-pvc-22el-1-1/4": {
+      "rough": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-pvc-22el-1-1/2": {
+      "rough": 0.065,
+      "stocking": 0.01
+    },
+    "pipe-cpvc-90el": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-cpvc-90el-3/4": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-cpvc-45el": {
+      "rough": 0.055,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-45el-3/4": {
+      "rough": 0.05,
+      "stocking": 0.008
+    },
+    "pipe-abs-90el": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-abs-90el-3/4": {
+      "rough": 0.06,
+      "stocking": 0.01
+    },
+    "pipe-abs-45el": {
+      "rough": 0.055,
+      "stocking": 0.008
+    },
+    "pipe-abs-45el-3/4": {
+      "rough": 0.05,
+      "stocking": 0.008
+    },
+    "pipe-copper-90el": {
+      "lineset": 0.12,
+      "stocking": 0.015
+    },
+    "pipe-copper-90el-1/4": {
+      "lineset": 0.09,
+      "stocking": 0.012
+    },
+    "pipe-copper-90el-3/8": {
+      "lineset": 0.1,
+      "stocking": 0.015
+    },
+    "pipe-copper-90el-1/2": {
+      "lineset": 0.11,
+      "stocking": 0.015
+    },
+    "pipe-copper-90el-5/8": {
+      "lineset": 0.12,
+      "stocking": 0.015
+    },
+    "pipe-copper-90el-3/4": {
+      "lineset": 0.13,
+      "stocking": 0.018
+    },
+    "pipe-copper-90el-7/8": {
+      "lineset": 0.15,
+      "stocking": 0.02
+    },
+    "pipe-copper-45el": {
+      "lineset": 0.095,
+      "stocking": 0.012
+    },
+    "pipe-copper-45el-1/4": {
+      "lineset": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-copper-45el-3/8": {
+      "lineset": 0.08,
+      "stocking": 0.012
+    },
+    "pipe-copper-45el-1/2": {
+      "lineset": 0.09,
+      "stocking": 0.012
+    },
+    "pipe-copper-45el-5/8": {
+      "lineset": 0.095,
+      "stocking": 0.015
+    },
+    "pipe-copper-45el-3/4": {
+      "lineset": 0.11,
+      "stocking": 0.015
+    },
+    "pipe-copper-45el-7/8": {
+      "lineset": 0.12,
+      "stocking": 0.018
+    },
+    "pipe-copper-22el": {
+      "lineset": 0.08,
+      "stocking": 0.01
+    },
+    "pipe-copper-22el-1/4": {
+      "lineset": 0.06,
+      "stocking": 0.008
+    },
+    "pipe-copper-22el-3/8": {
+      "lineset": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-copper-22el-1/2": {
+      "lineset": 0.08,
+      "stocking": 0.01
+    },
+    "pipe-copper-22el-5/8": {
+      "lineset": 0.085,
+      "stocking": 0.012
+    },
+    "pipe-copper-22el-3/4": {
+      "lineset": 0.095,
+      "stocking": 0.012
+    },
+    "pipe-copper-22el-7/8": {
+      "lineset": 0.11,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft-90el": {
+      "lineset": 0.12,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft-90el-1/4": {
+      "lineset": 0.09,
+      "stocking": 0.012
+    },
+    "pipe-copper-soft-90el-3/8": {
+      "lineset": 0.1,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft-90el-1/2": {
+      "lineset": 0.11,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft-90el-5/8": {
+      "lineset": 0.12,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft-90el-3/4": {
+      "lineset": 0.13,
+      "stocking": 0.018
+    },
+    "pipe-copper-soft-90el-7/8": {
+      "lineset": 0.15,
+      "stocking": 0.02
+    },
+    "pipe-copper-soft-45el": {
+      "lineset": 0.095,
+      "stocking": 0.012
+    },
+    "pipe-copper-soft-45el-3/8": {
+      "lineset": 0.08,
+      "stocking": 0.012
+    },
+    "pipe-copper-soft-22el": {
+      "lineset": 0.08,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-22el-3/8": {
+      "lineset": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-90el": {
+      "lineset": 0.14,
+      "stocking": 0.018
+    },
+    "pipe-copper-hard-90el-1/4": {
+      "lineset": 0.1,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-90el-3/8": {
+      "lineset": 0.12,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-90el-1/2": {
+      "lineset": 0.13,
+      "stocking": 0.018
+    },
+    "pipe-copper-hard-90el-5/8": {
+      "lineset": 0.14,
+      "stocking": 0.018
+    },
+    "pipe-copper-hard-90el-3/4": {
+      "lineset": 0.15,
+      "stocking": 0.02
+    },
+    "pipe-copper-hard-90el-7/8": {
+      "lineset": 0.17,
+      "stocking": 0.022
+    },
+    "pipe-copper-hard-tee": {
+      "lineset": 0.2,
+      "stocking": 0.025
+    },
+    "pipe-copper-hard-tee-1/2": {
+      "lineset": 0.18,
+      "stocking": 0.022
+    },
+    "pipe-copper-hard-tee-3/4": {
+      "lineset": 0.2,
+      "stocking": 0.025
+    },
+    "pipe-copper-hard-tee-7/8": {
+      "lineset": 0.22,
+      "stocking": 0.028
+    },
+    "pipe-copper-hard-ptrap": {
+      "lineset": 0.28,
+      "stocking": 0.035
+    },
+    "pipe-copper-hard-ptrap-1/2": {
+      "lineset": 0.24,
+      "stocking": 0.03
+    },
+    "pipe-copper-hard-ptrap-3/4": {
+      "lineset": 0.28,
+      "stocking": 0.035
+    },
+    "pipe-copper-hard-ptrap-7/8": {
+      "lineset": 0.32,
+      "stocking": 0.04
+    },
+    "pipe-copper-tee": {
+      "lineset": 0.18,
+      "stocking": 0.022
+    },
+    "pipe-copper-ptrap": {
+      "lineset": 0.26,
+      "stocking": 0.032
+    },
+    "pipe-copper-soft-tee": {
+      "lineset": 0.17,
+      "stocking": 0.02
+    },
+    "pipe-copper-soft-ptrap": {
+      "lineset": 0.24,
+      "stocking": 0.03
+    },
+    "pipe-copper-hard-45el": {
+      "lineset": 0.11,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-45el-3/8": {
+      "lineset": 0.095,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-22el": {
+      "lineset": 0.09,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-22el-3/8": {
+      "lineset": 0.08,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam": {
+      "rough": 0.048,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-1/2": {
+      "rough": 0.033,
+      "stocking": 0.007
+    },
+    "pipe-pvc-sch40-foam-90el": {
+      "rough": 0.067,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-90el-1/2": {
+      "rough": 0.048,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch40-foam-45el": {
+      "rough": 0.052,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch40-foam-45el-1/2": {
+      "rough": 0.038,
+      "stocking": 0.007
+    },
+    "pipe-pvc-sch40-foam-22el": {
+      "rough": 0.043,
+      "stocking": 0.007
+    },
+    "pipe-pvc-sch40-foam-22el-1/2": {
+      "rough": 0.033,
+      "stocking": 0.006
+    },
+    "pipe-pvc-sch40-foam-3/4": {
+      "rough": 0.038,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch40-foam-90el-3/4": {
+      "rough": 0.057,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-45el-3/4": {
+      "rough": 0.048,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch40-foam-22el-3/4": {
+      "rough": 0.038,
+      "stocking": 0.007
+    },
+    "pipe-pvc-sch40-foam-1": {
+      "rough": 0.048,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-90el-1": {
+      "rough": 0.067,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-45el-1": {
+      "rough": 0.052,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-22el-1": {
+      "rough": 0.043,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch40-foam-1-1/4": {
+      "rough": 0.052,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-90el-1-1/4": {
+      "rough": 0.076,
+      "stocking": 0.011
+    },
+    "pipe-pvc-sch40-foam-45el-1-1/4": {
+      "rough": 0.062,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-22el-1-1/4": {
+      "rough": 0.052,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch40-foam-1-1/2": {
+      "rough": 0.057,
+      "stocking": 0.011
+    },
+    "pipe-pvc-sch40-foam-90el-1-1/2": {
+      "rough": 0.085,
+      "stocking": 0.014
+    },
+    "pipe-pvc-sch40-foam-45el-1-1/2": {
+      "rough": 0.071,
+      "stocking": 0.011
+    },
+    "pipe-pvc-sch40-foam-22el-1-1/2": {
+      "rough": 0.062,
+      "stocking": 0.01
+    },
+    "pipe-pvc-sch80": {
+      "rough": 0.057,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-1/2": {
+      "rough": 0.04,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch80-90el": {
+      "rough": 0.081,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-90el-1/2": {
+      "rough": 0.057,
+      "stocking": 0.009
+    },
+    "pipe-pvc-sch80-45el": {
+      "rough": 0.063,
+      "stocking": 0.009
+    },
+    "pipe-pvc-sch80-45el-1/2": {
+      "rough": 0.046,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch80-22el": {
+      "rough": 0.052,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch80-22el-1/2": {
+      "rough": 0.04,
+      "stocking": 0.007
+    },
+    "pipe-pvc-sch80-3/4": {
+      "rough": 0.046,
+      "stocking": 0.009
+    },
+    "pipe-pvc-sch80-90el-3/4": {
+      "rough": 0.069,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-45el-3/4": {
+      "rough": 0.057,
+      "stocking": 0.009
+    },
+    "pipe-pvc-sch80-22el-3/4": {
+      "rough": 0.046,
+      "stocking": 0.008
+    },
+    "pipe-pvc-sch80-1": {
+      "rough": 0.057,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-90el-1": {
+      "rough": 0.081,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-45el-1": {
+      "rough": 0.063,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-22el-1": {
+      "rough": 0.052,
+      "stocking": 0.009
+    },
+    "pipe-pvc-sch80-1-1/4": {
+      "rough": 0.063,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-90el-1-1/4": {
+      "rough": 0.092,
+      "stocking": 0.014
+    },
+    "pipe-pvc-sch80-45el-1-1/4": {
+      "rough": 0.075,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-22el-1-1/4": {
+      "rough": 0.063,
+      "stocking": 0.012
+    },
+    "pipe-pvc-sch80-1-1/2": {
+      "rough": 0.069,
+      "stocking": 0.014
+    },
+    "pipe-pvc-sch80-90el-1-1/2": {
+      "rough": 0.104,
+      "stocking": 0.017
+    },
+    "pipe-pvc-sch80-45el-1-1/2": {
+      "rough": 0.086,
+      "stocking": 0.014
+    },
+    "pipe-pvc-sch80-22el-1-1/2": {
+      "rough": 0.075,
+      "stocking": 0.012
+    },
+    "pipe-cpvc-90el-1/2": {
+      "rough": 0.053,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-90el-1": {
+      "rough": 0.074,
+      "stocking": 0.011
+    },
+    "pipe-cpvc-90el-1-1/4": {
+      "rough": 0.084,
+      "stocking": 0.013
+    },
+    "pipe-cpvc-90el-1-1/2": {
+      "rough": 0.095,
+      "stocking": 0.016
+    },
+    "pipe-cpvc-45el-1/2": {
+      "rough": 0.042,
+      "stocking": 0.007
+    },
+    "pipe-cpvc-45el-1": {
+      "rough": 0.058,
+      "stocking": 0.011
+    },
+    "pipe-cpvc-45el-1-1/4": {
+      "rough": 0.068,
+      "stocking": 0.011
+    },
+    "pipe-cpvc-45el-1-1/2": {
+      "rough": 0.079,
+      "stocking": 0.013
+    },
+    "pipe-cpvc-22el": {
+      "rough": 0.047,
+      "stocking": 0.007
+    },
+    "pipe-cpvc-22el-1/2": {
+      "rough": 0.037,
+      "stocking": 0.006
+    },
+    "pipe-cpvc-22el-3/4": {
+      "rough": 0.042,
+      "stocking": 0.007
+    },
+    "pipe-cpvc-22el-1": {
+      "rough": 0.047,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-22el-1-1/4": {
+      "rough": 0.058,
+      "stocking": 0.011
+    },
+    "pipe-cpvc-22el-1-1/2": {
+      "rough": 0.068,
+      "stocking": 0.011
+    },
+    "pipe-cpvc-sch80": {
+      "rough": 0.057,
+      "stocking": 0.012
+    },
+    "pipe-cpvc-sch80-1/2": {
+      "rough": 0.04,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-sch80-90el-1/2": {
+      "rough": 0.061,
+      "stocking": 0.009
+    },
+    "pipe-cpvc-sch80-90el": {
+      "rough": 0.081,
+      "stocking": 0.012
+    },
+    "pipe-cpvc-sch80-45el-1/2": {
+      "rough": 0.048,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-sch80-45el": {
+      "rough": 0.063,
+      "stocking": 0.009
+    },
+    "pipe-cpvc-sch80-22el-1/2": {
+      "rough": 0.043,
+      "stocking": 0.007
+    },
+    "pipe-cpvc-sch80-22el": {
+      "rough": 0.054,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-sch80-3/4": {
+      "rough": 0.046,
+      "stocking": 0.009
+    },
+    "pipe-cpvc-sch80-90el-3/4": {
+      "rough": 0.069,
+      "stocking": 0.012
+    },
+    "pipe-cpvc-sch80-45el-3/4": {
+      "rough": 0.057,
+      "stocking": 0.009
+    },
+    "pipe-cpvc-sch80-22el-3/4": {
+      "rough": 0.048,
+      "stocking": 0.008
+    },
+    "pipe-cpvc-sch80-1": {
+      "rough": 0.057,
+      "stocking": 0.012
+    },
+    "pipe-cpvc-sch80-90el-1": {
+      "rough": 0.085,
+      "stocking": 0.013
+    },
+    "pipe-cpvc-sch80-45el-1": {
+      "rough": 0.067,
+      "stocking": 0.013
+    },
+    "pipe-cpvc-sch80-22el-1": {
+      "rough": 0.054,
+      "stocking": 0.009
+    },
+    "pipe-cpvc-sch80-1-1/4": {
+      "rough": 0.063,
+      "stocking": 0.012
+    },
+    "pipe-cpvc-sch80-90el-1-1/4": {
+      "rough": 0.097,
+      "stocking": 0.015
+    },
+    "pipe-cpvc-sch80-45el-1-1/4": {
+      "rough": 0.078,
+      "stocking": 0.013
+    },
+    "pipe-cpvc-sch80-22el-1-1/4": {
+      "rough": 0.067,
+      "stocking": 0.013
+    },
+    "pipe-cpvc-sch80-1-1/2": {
+      "rough": 0.069,
+      "stocking": 0.014
+    },
+    "pipe-cpvc-sch80-90el-1-1/2": {
+      "rough": 0.109,
+      "stocking": 0.018
+    },
+    "pipe-cpvc-sch80-45el-1-1/2": {
+      "rough": 0.091,
+      "stocking": 0.015
+    },
+    "pipe-cpvc-sch80-22el-1-1/2": {
+      "rough": 0.078,
+      "stocking": 0.013
+    },
+    "pipe-abs-90el-1/2": {
+      "rough": 0.05,
+      "stocking": 0.008
+    },
+    "pipe-abs-90el-1": {
+      "rough": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-abs-90el-1-1/4": {
+      "rough": 0.08,
+      "stocking": 0.012
+    },
+    "pipe-abs-90el-1-1/2": {
+      "rough": 0.09,
+      "stocking": 0.015
+    },
+    "pipe-abs-45el-1/2": {
+      "rough": 0.04,
+      "stocking": 0.007
+    },
+    "pipe-abs-45el-1": {
+      "rough": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-abs-45el-1-1/4": {
+      "rough": 0.065,
+      "stocking": 0.01
+    },
+    "pipe-abs-45el-1-1/2": {
+      "rough": 0.075,
+      "stocking": 0.012
+    },
+    "pipe-abs-22el": {
+      "rough": 0.045,
+      "stocking": 0.007
+    },
+    "pipe-abs-22el-1/2": {
+      "rough": 0.035,
+      "stocking": 0.006
+    },
+    "pipe-abs-22el-3/4": {
+      "rough": 0.04,
+      "stocking": 0.007
+    },
+    "pipe-abs-22el-1": {
+      "rough": 0.045,
+      "stocking": 0.008
+    },
+    "pipe-abs-22el-1-1/4": {
+      "rough": 0.055,
+      "stocking": 0.01
+    },
+    "pipe-abs-22el-1-1/2": {
+      "rough": 0.065,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-45el-1/4": {
+      "lineset": 0.07,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-45el-1/2": {
+      "lineset": 0.09,
+      "stocking": 0.012
+    },
+    "pipe-copper-soft-45el-5/8": {
+      "lineset": 0.095,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft-45el-3/4": {
+      "lineset": 0.11,
+      "stocking": 0.015
+    },
+    "pipe-copper-soft-45el-7/8": {
+      "lineset": 0.12,
+      "stocking": 0.018
+    },
+    "pipe-copper-soft-22el-1/4": {
+      "lineset": 0.06,
+      "stocking": 0.008
+    },
+    "pipe-copper-soft-22el-1/2": {
+      "lineset": 0.08,
+      "stocking": 0.01
+    },
+    "pipe-copper-soft-22el-5/8": {
+      "lineset": 0.085,
+      "stocking": 0.012
+    },
+    "pipe-copper-soft-22el-3/4": {
+      "lineset": 0.095,
+      "stocking": 0.012
+    },
+    "pipe-copper-soft-22el-7/8": {
+      "lineset": 0.11,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-45el-1/4": {
+      "lineset": 0.081,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-45el-1/2": {
+      "lineset": 0.104,
+      "stocking": 0.014
+    },
+    "pipe-copper-hard-45el-5/8": {
+      "lineset": 0.109,
+      "stocking": 0.017
+    },
+    "pipe-copper-hard-45el-3/4": {
+      "lineset": 0.127,
+      "stocking": 0.017
+    },
+    "pipe-copper-hard-45el-7/8": {
+      "lineset": 0.138,
+      "stocking": 0.021
+    },
+    "pipe-copper-hard-22el-1/4": {
+      "lineset": 0.069,
+      "stocking": 0.009
+    },
+    "pipe-copper-hard-22el-1/2": {
+      "lineset": 0.092,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-22el-5/8": {
+      "lineset": 0.098,
+      "stocking": 0.014
+    },
+    "pipe-copper-hard-22el-3/4": {
+      "lineset": 0.109,
+      "stocking": 0.014
+    },
+    "pipe-copper-hard-22el-7/8": {
+      "lineset": 0.127,
+      "stocking": 0.017
+    },
+    "pipe-copper-hard-type-m": {
+      "lineset": 0.063,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-type-m-1/4": {
+      "lineset": 0.044,
+      "stocking": 0.008
+    },
+    "pipe-copper-hard-type-m-90el-1/4": {
+      "lineset": 0.097,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-type-m-90el": {
+      "lineset": 0.136,
+      "stocking": 0.017
+    },
+    "pipe-copper-hard-type-m-45el-1/4": {
+      "lineset": 0.079,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-type-m-45el": {
+      "lineset": 0.107,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-type-m-22el-1/4": {
+      "lineset": 0.067,
+      "stocking": 0.009
+    },
+    "pipe-copper-hard-type-m-22el": {
+      "lineset": 0.087,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-type-m-3/8": {
+      "lineset": 0.053,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-type-m-90el-3/8": {
+      "lineset": 0.116,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-type-m-45el-3/8": {
+      "lineset": 0.092,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-type-m-22el-3/8": {
+      "lineset": 0.078,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-type-m-1/2": {
+      "lineset": 0.058,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-type-m-90el-1/2": {
+      "lineset": 0.126,
+      "stocking": 0.017
+    },
+    "pipe-copper-hard-type-m-45el-1/2": {
+      "lineset": 0.101,
+      "stocking": 0.014
+    },
+    "pipe-copper-hard-type-m-22el-1/2": {
+      "lineset": 0.089,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-type-m-5/8": {
+      "lineset": 0.063,
+      "stocking": 0.01
+    },
+    "pipe-copper-hard-type-m-90el-5/8": {
+      "lineset": 0.136,
+      "stocking": 0.017
+    },
+    "pipe-copper-hard-type-m-45el-5/8": {
+      "lineset": 0.106,
+      "stocking": 0.016
+    },
+    "pipe-copper-hard-type-m-22el-5/8": {
+      "lineset": 0.095,
+      "stocking": 0.014
+    },
+    "pipe-copper-hard-type-m-3/4": {
+      "lineset": 0.073,
+      "stocking": 0.012
+    },
+    "pipe-copper-hard-type-m-90el-3/4": {
+      "lineset": 0.146,
+      "stocking": 0.019
+    },
+    "pipe-copper-hard-type-m-45el-3/4": {
+      "lineset": 0.123,
+      "stocking": 0.016
+    },
+    "pipe-copper-hard-type-m-22el-3/4": {
+      "lineset": 0.106,
+      "stocking": 0.014
+    },
+    "pipe-copper-hard-type-m-7/8": {
+      "lineset": 0.082,
+      "stocking": 0.015
+    },
+    "pipe-copper-hard-type-m-90el-7/8": {
+      "lineset": 0.165,
+      "stocking": 0.021
+    },
+    "pipe-copper-hard-type-m-45el-7/8": {
+      "lineset": 0.134,
+      "stocking": 0.02
+    },
+    "pipe-copper-hard-type-m-22el-7/8": {
+      "lineset": 0.123,
+      "stocking": 0.016
+    }
+  },
   "accessories": {
     "_note": "Hours per EACH (hrs/EA) accessory.",
-    "volume-damper": { "rough": 0.15, "stocking": 0.02 },
-    "volume-damper-4": { "rough": 0.1, "stocking": 0.02 },
-    "volume-damper-6": { "rough": 0.12, "stocking": 0.02 },
-    "volume-damper-8": { "rough": 0.15, "stocking": 0.02 },
-    "volume-damper-10": { "rough": 0.15, "stocking": 0.02 },
-    "volume-damper-12": { "rough": 0.18, "stocking": 0.03 },
-    "volume-damper-14": { "rough": 0.2, "stocking": 0.03 },
-    "volume-damper-16": { "rough": 0.22, "stocking": 0.03 },
-    "volume-damper-18": { "rough": 0.25, "stocking": 0.03 },
-    "volume-damper-20": { "rough": 0.28, "stocking": 0.04 },
-    "fire-damper": { "rough": 0.5, "trim": 0.08, "qc": 0.05 },
-    "smoke-damper": { "rough": 0.6, "trim": 0.1, "qc": 0.05 },
-    "combo-fire-smoke": { "rough": 0.75, "trim": 0.12, "qc": 0.05 },
-    "control-damper": { "rough": 0.35, "trim": 0.05 },
-    "backdraft-damper": { "rough": 0.15, "stocking": 0.02 },
-    "rect-liner": { "rough": 0.05, "trim": 0.02 },
-    "rect-wrap": { "rough": 0.04, "trim": 0.02 },
-    "insulation-fiberglass-wrap": { "rough": 0.018, "stocking": 0.004 },
-    "rect-volume-damper": { "rough": 0.2, "stocking": 0.03 },
-    "rect-fire-damper": { "rough": 0.5, "trim": 0.08, "qc": 0.05 },
-    "rect-access-door": { "rough": 0.25, "stocking": 0.03 },
-    "rect-boot-12x12": { "rough": 0.2, "trim": 0.05, "stocking": 0.02 },
-    "rect-boot-14x14": { "rough": 0.22, "trim": 0.05, "stocking": 0.02 },
-    "rect-boot-15x15": { "rough": 0.24, "trim": 0.06, "stocking": 0.02 },
-    "rect-boot-18x18": { "rough": 0.28, "trim": 0.07, "stocking": 0.03 },
-    "rect-boot-20x20": { "rough": 0.3, "trim": 0.07, "stocking": 0.03 },
-    "rect-boot-30x20": { "rough": 0.35, "trim": 0.08, "stocking": 0.04 }
+    "volume-damper": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "volume-damper-4": {
+      "rough": 0.1,
+      "stocking": 0.02
+    },
+    "volume-damper-6": {
+      "rough": 0.12,
+      "stocking": 0.02
+    },
+    "volume-damper-8": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "volume-damper-10": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "volume-damper-12": {
+      "rough": 0.18,
+      "stocking": 0.03
+    },
+    "volume-damper-14": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "volume-damper-16": {
+      "rough": 0.22,
+      "stocking": 0.03
+    },
+    "volume-damper-18": {
+      "rough": 0.25,
+      "stocking": 0.03
+    },
+    "volume-damper-20": {
+      "rough": 0.28,
+      "stocking": 0.04
+    },
+    "fire-damper": {
+      "rough": 0.5,
+      "trim": 0.08,
+      "qc": 0.05
+    },
+    "smoke-damper": {
+      "rough": 0.6,
+      "trim": 0.1,
+      "qc": 0.05
+    },
+    "combo-fire-smoke": {
+      "rough": 0.75,
+      "trim": 0.12,
+      "qc": 0.05
+    },
+    "control-damper": {
+      "rough": 0.35,
+      "trim": 0.05
+    },
+    "backdraft-damper": {
+      "rough": 0.15,
+      "stocking": 0.02
+    },
+    "rect-liner": {
+      "rough": 0.05,
+      "trim": 0.02
+    },
+    "rect-wrap": {
+      "rough": 0.04,
+      "trim": 0.02
+    },
+    "insulation-fiberglass-wrap": {
+      "rough": 0.018,
+      "stocking": 0.004
+    },
+    "rect-volume-damper": {
+      "rough": 0.2,
+      "stocking": 0.03
+    },
+    "rect-fire-damper": {
+      "rough": 0.5,
+      "trim": 0.08,
+      "qc": 0.05
+    },
+    "rect-access-door": {
+      "rough": 0.25,
+      "stocking": 0.03
+    },
+    "rect-boot-12x12": {
+      "rough": 0.2,
+      "trim": 0.05,
+      "stocking": 0.02
+    },
+    "rect-boot-14x14": {
+      "rough": 0.22,
+      "trim": 0.05,
+      "stocking": 0.02
+    },
+    "rect-boot-15x15": {
+      "rough": 0.24,
+      "trim": 0.06,
+      "stocking": 0.02
+    },
+    "rect-boot-18x18": {
+      "rough": 0.28,
+      "trim": 0.07,
+      "stocking": 0.03
+    },
+    "rect-boot-20x20": {
+      "rough": 0.3,
+      "trim": 0.07,
+      "stocking": 0.03
+    },
+    "rect-boot-30x20": {
+      "rough": 0.35,
+      "trim": 0.08,
+      "stocking": 0.04
+    }
   },
-
   "equipment": {
     "_note": "Hours per EACH (hrs/EA) equipment unit. Equipment labor is distributed across specialized categories (air-handler, condenser, lineset, startup) rather than rough/trim.",
-    "rooftop-unit": { "air-handler": 8.0, "startup": 2.0, "stocking": 1.0, "qc": 0.5 },
-    "rooftop-unit-sm": { "air-handler": 5.0, "startup": 1.5, "stocking": 0.5, "qc": 0.5 },
-    "rooftop-unit-lg": { "air-handler": 12.0, "startup": 3.0, "stocking": 1.5, "qc": 1.0 },
-    "split-system": { "air-handler": 4.0, "condenser": 3.0, "lineset": 2.0, "startup": 1.5, "stocking": 0.5, "qc": 0.5 },
-    "mini-split": { "air-handler": 2.0, "condenser": 1.5, "lineset": 1.5, "startup": 1.0, "stocking": 0.3 },
-    "exhaust-fan": { "rough": 1.5, "stocking": 0.3, "startup": 0.5 },
-    "exhaust-fan-sm": { "rough": 1.0, "stocking": 0.2, "startup": 0.3 },
-    "exhaust-fan-lg": { "rough": 2.5, "stocking": 0.5, "startup": 0.5 },
-    "unit-heater": { "rough": 2.0, "venting": 1.0, "stocking": 0.3, "startup": 0.5 },
-    "unit-heater-elec": { "rough": 1.0, "stocking": 0.2, "startup": 0.3 },
-    "erv": { "air-handler": 6.0, "startup": 2.0, "stocking": 1.0, "qc": 0.5 },
-    "hrv": { "air-handler": 5.0, "startup": 1.5, "stocking": 0.5, "qc": 0.5 },
-    "vav-box": { "rough": 1.5, "trim": 0.5, "stocking": 0.3, "startup": 0.3 },
-    "fan-powered-box": { "rough": 2.0, "trim": 0.5, "stocking": 0.4, "startup": 0.5 },
-    "supply-diffuser": { "trim": 0.2, "stocking": 0.05 },
-    "return-grille": { "trim": 0.2, "stocking": 0.05 },
-    "linear-diffuser": { "trim": 0.3, "stocking": 0.05 },
-    "register": { "trim": 0.15, "stocking": 0.03 },
-    "louver": { "rough": 0.5, "stocking": 0.1 }
+    "rooftop-unit": {
+      "air-handler": 8,
+      "startup": 2,
+      "stocking": 1,
+      "qc": 0.5
+    },
+    "rooftop-unit-sm": {
+      "air-handler": 5,
+      "startup": 1.5,
+      "stocking": 0.5,
+      "qc": 0.5
+    },
+    "rooftop-unit-lg": {
+      "air-handler": 12,
+      "startup": 3,
+      "stocking": 1.5,
+      "qc": 1
+    },
+    "split-system": {
+      "air-handler": 4,
+      "condenser": 3,
+      "lineset": 2,
+      "startup": 1.5,
+      "stocking": 0.5,
+      "qc": 0.5
+    },
+    "mini-split": {
+      "air-handler": 2,
+      "condenser": 1.5,
+      "lineset": 1.5,
+      "startup": 1,
+      "stocking": 0.3
+    },
+    "exhaust-fan": {
+      "rough": 1.5,
+      "stocking": 0.3,
+      "startup": 0.5
+    },
+    "exhaust-fan-sm": {
+      "rough": 1,
+      "stocking": 0.2,
+      "startup": 0.3
+    },
+    "exhaust-fan-lg": {
+      "rough": 2.5,
+      "stocking": 0.5,
+      "startup": 0.5
+    },
+    "unit-heater": {
+      "rough": 2,
+      "venting": 1,
+      "stocking": 0.3,
+      "startup": 0.5
+    },
+    "unit-heater-elec": {
+      "rough": 1,
+      "stocking": 0.2,
+      "startup": 0.3
+    },
+    "erv": {
+      "air-handler": 6,
+      "startup": 2,
+      "stocking": 1,
+      "qc": 0.5
+    },
+    "hrv": {
+      "air-handler": 5,
+      "startup": 1.5,
+      "stocking": 0.5,
+      "qc": 0.5
+    },
+    "vav-box": {
+      "rough": 1.5,
+      "trim": 0.5,
+      "stocking": 0.3,
+      "startup": 0.3
+    },
+    "fan-powered-box": {
+      "rough": 2,
+      "trim": 0.5,
+      "stocking": 0.4,
+      "startup": 0.5
+    },
+    "supply-diffuser": {
+      "trim": 0.2,
+      "stocking": 0.05
+    },
+    "return-grille": {
+      "trim": 0.2,
+      "stocking": 0.05
+    },
+    "linear-diffuser": {
+      "trim": 0.3,
+      "stocking": 0.05
+    },
+    "register": {
+      "trim": 0.15,
+      "stocking": 0.03
+    },
+    "louver": {
+      "rough": 0.5,
+      "stocking": 0.1
+    },
+    "pipe-pvc-coupling": { "rough": 0.035, "stocking": 0.006 },
+    "pipe-pvc-coupling-3/4": { "rough": 0.03, "stocking": 0.005 },
+    "pipe-pvc-cap": { "rough": 0.025, "stocking": 0.005 },
+    "pipe-pvc-cap-3/4": { "rough": 0.022, "stocking": 0.004 },
+    "pipe-pvc-plug": { "rough": 0.02, "stocking": 0.004 },
+    "pipe-pvc-plug-3/4": { "rough": 0.018, "stocking": 0.003 },
+    "pipe-pvc-reducer": { "rough": 0.055, "stocking": 0.008 },
+    "pipe-pvc-reducer-3/4": { "rough": 0.05, "stocking": 0.008 },
+    "pipe-pvc-ball-valve": { "rough": 0.09, "stocking": 0.012 },
+    "pipe-pvc-ball-valve-3/4": { "rough": 0.08, "stocking": 0.01 },
+    "pipe-pvc-gate-valve": { "rough": 0.11, "stocking": 0.015 },
+    "pipe-pvc-gate-valve-3/4": { "rough": 0.1, "stocking": 0.012 },
+    "pipe-cpvc-coupling": { "rough": 0.037, "stocking": 0.006 },
+    "pipe-cpvc-reducer": { "rough": 0.058, "stocking": 0.008 },
+    "pipe-cpvc-ball-valve": { "rough": 0.095, "stocking": 0.012 },
+    "pipe-cpvc-gate-valve": { "rough": 0.115, "stocking": 0.015 },
+    "pipe-cpvc-cap": { "rough": 0.026, "stocking": 0.005 },
+    "pipe-cpvc-plug": { "rough": 0.021, "stocking": 0.004 },
+    "pipe-abs-coupling": { "rough": 0.035, "stocking": 0.006 },
+    "pipe-abs-reducer": { "rough": 0.055, "stocking": 0.008 },
+    "pipe-abs-cap": { "rough": 0.025, "stocking": 0.005 },
+    "pipe-abs-plug": { "rough": 0.02, "stocking": 0.004 },
+    "pipe-copper-soft-coupling": { "lineset": 0.06, "stocking": 0.008 },
+    "pipe-copper-soft-coupling-1/2": { "lineset": 0.055, "stocking": 0.008 },
+    "pipe-copper-soft-reducer": { "lineset": 0.09, "stocking": 0.012 },
+    "pipe-copper-soft-ball-valve": { "lineset": 0.14, "stocking": 0.018 },
+    "pipe-copper-soft-gate-valve": { "lineset": 0.16, "stocking": 0.02 },
+    "pipe-copper-soft-cap": { "lineset": 0.045, "stocking": 0.008 },
+    "pipe-copper-soft-plug": { "lineset": 0.04, "stocking": 0.007 },
+    "pipe-copper-hard-coupling": { "lineset": 0.07, "stocking": 0.01 },
+    "pipe-copper-hard-coupling-1/2": { "lineset": 0.065, "stocking": 0.009 },
+    "pipe-copper-hard-reducer": { "lineset": 0.1, "stocking": 0.014 },
+    "pipe-copper-hard-ball-valve": { "lineset": 0.16, "stocking": 0.02 },
+    "pipe-copper-hard-gate-valve": { "lineset": 0.18, "stocking": 0.022 },
+    "pipe-copper-hard-cap": { "lineset": 0.05, "stocking": 0.008 },
+    "pipe-copper-hard-cap-3/4": { "lineset": 0.055, "stocking": 0.009 },
+    "pipe-copper-hard-plug": { "lineset": 0.045, "stocking": 0.007 },
+    "pipe-copper-hard-plug-3/4": { "lineset": 0.05, "stocking": 0.008 },
+    "pipe-copper-cap": { "lineset": 0.045, "stocking": 0.008 },
+    "pipe-copper-plug": { "lineset": 0.04, "stocking": 0.007 }
   }
-
 }

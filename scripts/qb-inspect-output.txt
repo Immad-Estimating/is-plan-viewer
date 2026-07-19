@@ -1,0 +1,21 @@
+﻿[QB] Realm: reeisinc | Table: bkkh6iiww
+
+[QB] Column map (writable vs read-only):
+
+- Bid Name (fid 24): DO NOT UPLOAD ΓÇö read-only QB type (text)
+- Bid Client Name (fid 52): type=text
+- Company (fid 35): type=text-multiple-choice; allowed: ["IS Mechanical","Northstar","REEIS"]
+- Bid Type (fid 29): type=text-multiple-choice; allowed: ["Commercial","Commercial Plumbing","Custom - HVAC","Custom - Plumbing","Custom - Tract","Existing Commercial","Multi-Family","Multifamily"]
+- Stage (fid 46): type=text-multiple-choice; allowed: ["Award","Award Probability = 25%","Award Probability = 50%","Award Probability = 75%","Duplicate Project Bid","Final Bid Review","LOI or Verbal","Lost","No Bid","Opportunity Created","Project On Hold - Debt/Equity","Ready for Bid","Sent to Client","Sent to Vendors","Track - High Value Opportunity"]
+- Bid Description (fid 6): type=text-multi-line
+- IS Companies Bid Lead - Point of Contact (fid 69): type=text-multiple-choice; allowed: ["Fran White","Holden Holyoak","Immad Haq","Shawn Murphy","Todd Russo","Tyler Murphy"]
+- Builder Name (fid 71): DO NOT UPLOAD ΓÇö read-only QB type (text)
+- Builder Contact Name (fid 73): DO NOT UPLOAD ΓÇö read-only QB type (text)
+- Builder Contact Phone (fid 76): DO NOT UPLOAD ΓÇö read-only QB type (phone)
+- Builder Contact Email (fid 74): DO NOT UPLOAD ΓÇö read-only QB type (email)
+- Builder Contact Cell Phone (fid 75): DO NOT UPLOAD ΓÇö read-only QB type (phone)
+- Bid Due Date (fid 38): type=date
+- Opportunity Value (fid 55): type=rating
+- Opportunity Scope Value (fid 65): type=text-multiple-choice; allowed: ["1 - Out of Skill Set","2 - Minor Project Scope","3 - Capable","4 - Target","5 - Ideal"]
+
+Done (--inspect). To upload: node scripts/upload-quickbase-bid.mjs bid.json

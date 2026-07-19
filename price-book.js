@@ -1,4 +1,4 @@
-import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, RECT_FLEX_CONN_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, isDuctRunLaborKey, normalizeDuctRunLaborRates, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, SQWING_VANE_SHOP_DEFAULTS, TURNING_VANE_COMPONENT_DEFAULTS, TURNING_VANE_ACCESSORY_KEYS, TURNING_VANE_SEED_VERSION, LEGACY_TURNING_VANE_RATES, LEGACY_SQWING_VANE_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride, loadCompanyLaborDefaults, saveCompanyLaborDefaults, loadCompanyMaterialDefaults, saveCompanyMaterialDefaults, getCompanyMaterialCost, findRectDuctPerimeterClass, findMinWidthClass, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, loadHangerDefaults, loadTurningVaneDefaults, isHangerLaborKey, getHangerMaterialUnit, getHangerLaborUnit, sumHangerLaborCategoryHours, getHangerLaborMultiplier, formatHangerLaborUnitLabel, formatHangerMaterialUnitLabel, isTurningVaneAccessoryKey, resolveTurningVaneAccessoryMaterial, getSqwingVaneShopDefault, isLegacyTurningVaneAccessoryRate, isLegacySqwingVaneShopRate, isPlatformSqwingVaneShopRate } from './price-defaults.js';
+import { SPIRAL_DEFAULTS, SNAPLOCK_DEFAULTS, SPIRAL_TAP_DEFAULTS, SNAPLOCK_TAP_DEFAULTS, RECT_FITTING_REF, RECT_FITTING_SA, calcRectFittingSA, RECT_PERIM_CLASSES, RECT_MIN_WIDTH_CLASSES, RECT_FLEX_CONN_MIN_WIDTH_CLASSES, INSULATION_ROUND_DIAM_CLASSES, INSULATION_LABOR_CATEGORY_KEYS, DUCT_RUN_LABOR_CATEGORY_KEYS, getFittingSheetMetalLaborCategoryKeys, isDuctRunLaborKey, normalizeDuctRunLaborRates, DUCT_WEIGHT_PER_LF, SHOP_DEFAULTS, LINER_OPTIONS, LINER_DEFAULTS, getLinerMaterialCostPerSF, RECT_DUCT_SHOP_DEFAULTS, RECT_FLEX_CONN_DEFAULTS, RECT_PLENUM_DEFAULT, RECT_REDUCER_SHOP_DEFAULTS, RECT_ENDCAP_SHOP_DEFAULTS, RECT_TRANSITION_SHOP_DEFAULTS, RECT_TAP_SHOP_DEFAULTS, RECT_45EL_SHOP_DEFAULTS, SQWING_VANE_SHOP_DEFAULTS, TURNING_VANE_COMPONENT_DEFAULTS, TURNING_VANE_ACCESSORY_KEYS, TURNING_VANE_SEED_VERSION, LEGACY_TURNING_VANE_RATES, LEGACY_SQWING_VANE_SHOP_DEFAULTS, LABOR_CATEGORIES, LABOR_DEFAULTS, HANGER_DEFAULTS, TURNING_VANE_DEFAULTS, CONNECTOR_DEFAULTS, INSULATION_DEFAULTS, seedInsulationLaborDefaults, saveConnectorDefaultsOverride, saveInsulationDefaultsOverride, loadCompanyLaborDefaults, saveCompanyLaborDefaults, loadCompanyMaterialDefaults, saveCompanyMaterialDefaults, getCompanyMaterialCost, findRectDuctPerimeterClass, findMinWidthClass, getRectDuctPerimeterLaborKey, getRectDuctShopAdderPerLF, loadHangerDefaults, loadTurningVaneDefaults, isHangerLaborKey, getHangerMaterialUnit, getHangerLaborUnit, sumHangerLaborCategoryHours, getHangerLaborMultiplier, formatHangerLaborUnitLabel, formatHangerMaterialUnitLabel, isTurningVaneAccessoryKey, resolveTurningVaneAccessoryMaterial, getSqwingVaneShopDefault, isLegacyTurningVaneAccessoryRate, isLegacySqwingVaneShopRate, isPlatformSqwingVaneShopRate, PIPE_MATERIAL_DEFAULTS, PIPE_FITTING_DEFAULTS, PIPE_RUN_LABOR_CATEGORY_KEYS, isPipeRunLaborKey, isPipeFittingLaborKey, stripPipeSpecInfix, listPipeJointProducts, loadPipeJointDefaults, updatePipeJointProductField, getPipeJointApplications } from './price-defaults.js';
 import { resolveRectFittingDimensionSetFromSizes } from './duct-dims.js';
 import { calculateSqwingVaneAssemblyCost } from './turning-vane-rules.js';
 import {
@@ -373,6 +373,123 @@ export function installPriceBook(ctx = {}) {
         { id: 'hanger-hardware', hasGauge: false, title: 'Hanger Hardware', isHangerCatalog: true, family: 'hardware', items: [] },
       ]
     },
+    pipe: {
+      label: 'Pipe',
+      sections: [
+        { id: 'pipe-pvc-run', hasGauge: false, title: 'PVC Pipe ($/LF)', pipeSpecs: [
+          { id: 'sch40-solid', label: 'Sch40 Solid' },
+          { id: 'sch40-foam', label: 'Sch40 Foam' },
+          { id: 'sch80', label: 'Sch80' },
+        ], items: [
+          { key: 'pipe-pvc-1/2', label: '1/2\u2033 PVC' },
+          { key: 'pipe-pvc-3/4', label: '3/4\u2033 PVC' },
+          { key: 'pipe-pvc-1', label: '1\u2033 PVC' },
+          { key: 'pipe-pvc-1-1/4', label: '1-1/4\u2033 PVC' },
+          { key: 'pipe-pvc-1-1/2', label: '1-1/2\u2033 PVC' },
+        ]},
+        { id: 'pipe-cpvc-run', hasGauge: false, title: 'CPVC Pipe ($/LF)', pipeSpecs: [
+          { id: 'sch40-solid', label: 'Sch40' },
+          { id: 'sch80', label: 'Sch80' },
+        ], items: [
+          { key: 'pipe-cpvc-1/2', label: '1/2\u2033 CPVC' },
+          { key: 'pipe-cpvc-3/4', label: '3/4\u2033 CPVC' },
+          { key: 'pipe-cpvc-1', label: '1\u2033 CPVC' },
+          { key: 'pipe-cpvc-1-1/4', label: '1-1/4\u2033 CPVC' },
+          { key: 'pipe-cpvc-1-1/2', label: '1-1/2\u2033 CPVC' },
+        ]},
+        { id: 'pipe-abs-run', hasGauge: false, title: 'ABS DWV Pipe ($/LF)', pipeBadge: 'DWV', items: [
+          { key: 'pipe-abs-1/2', label: '1/2\u2033 ABS' },
+          { key: 'pipe-abs-3/4', label: '3/4\u2033 ABS' },
+          { key: 'pipe-abs-1', label: '1\u2033 ABS' },
+          { key: 'pipe-abs-1-1/4', label: '1-1/4\u2033 ABS' },
+          { key: 'pipe-abs-1-1/2', label: '1-1/2\u2033 ABS' },
+        ]},
+        { id: 'pipe-copper-soft-run', hasGauge: false, title: 'Soft Copper ($/LF)', pipeBadge: 'ACR', items: [
+          { key: 'pipe-copper-soft-1/4', label: '1/4\u2033 Soft Cu' },
+          { key: 'pipe-copper-soft-3/8', label: '3/8\u2033 Soft Cu' },
+          { key: 'pipe-copper-soft-1/2', label: '1/2\u2033 Soft Cu' },
+          { key: 'pipe-copper-soft-5/8', label: '5/8\u2033 Soft Cu' },
+          { key: 'pipe-copper-soft-3/4', label: '3/4\u2033 Soft Cu' },
+          { key: 'pipe-copper-soft-7/8', label: '7/8\u2033 Soft Cu' },
+        ]},
+        { id: 'pipe-copper-hard-run', hasGauge: false, title: 'Hard Copper ($/LF)', pipeSpecs: [
+          { id: 'type-l', label: 'Type L' },
+          { id: 'type-m', label: 'Type M' },
+        ], items: [
+          { key: 'pipe-copper-hard-1/4', label: '1/4\u2033 Hard Cu' },
+          { key: 'pipe-copper-hard-3/8', label: '3/8\u2033 Hard Cu' },
+          { key: 'pipe-copper-hard-1/2', label: '1/2\u2033 Hard Cu' },
+          { key: 'pipe-copper-hard-5/8', label: '5/8\u2033 Hard Cu' },
+          { key: 'pipe-copper-hard-3/4', label: '3/4\u2033 Hard Cu' },
+          { key: 'pipe-copper-hard-7/8', label: '7/8\u2033 Hard Cu' },
+        ]},
+        { id: 'pipe-pvc-fit', hasGauge: false, title: 'PVC Elbows ($/EA)', pipeSpecs: [
+          { id: 'sch40-solid', label: 'Sch40 Solid' },
+          { id: 'sch40-foam', label: 'Sch40 Foam' },
+          { id: 'sch80', label: 'Sch80' },
+        ], items: [
+          { key: 'pipe-pvc-90el-1/2', label: 'PVC 90° 1/2\u2033' },
+          { key: 'pipe-pvc-90el-3/4', label: 'PVC 90° 3/4\u2033' },
+          { key: 'pipe-pvc-90el-1', label: 'PVC 90° 1\u2033' },
+          { key: 'pipe-pvc-45el-3/4', label: 'PVC 45° 3/4\u2033' },
+          { key: 'pipe-pvc-22el-3/4', label: 'PVC 22.5° 3/4\u2033' },
+        ]},
+        { id: 'pipe-cpvc-fit', hasGauge: false, title: 'CPVC Elbows ($/EA)', pipeSpecs: [
+          { id: 'sch40-solid', label: 'Sch40' },
+          { id: 'sch80', label: 'Sch80' },
+        ], items: [
+          { key: 'pipe-cpvc-90el-1/2', label: 'CPVC 90° 1/2\u2033' },
+          { key: 'pipe-cpvc-90el-3/4', label: 'CPVC 90° 3/4\u2033' },
+          { key: 'pipe-cpvc-90el-1', label: 'CPVC 90° 1\u2033' },
+          { key: 'pipe-cpvc-45el-3/4', label: 'CPVC 45° 3/4\u2033' },
+          { key: 'pipe-cpvc-22el-3/4', label: 'CPVC 22.5° 3/4\u2033' },
+        ]},
+        { id: 'pipe-abs-fit', hasGauge: false, title: 'ABS Elbows ($/EA)', pipeBadge: 'DWV', items: [
+          { key: 'pipe-abs-90el-1/2', label: 'ABS 90° 1/2\u2033' },
+          { key: 'pipe-abs-90el-3/4', label: 'ABS 90° 3/4\u2033' },
+          { key: 'pipe-abs-90el-1', label: 'ABS 90° 1\u2033' },
+          { key: 'pipe-abs-45el-3/4', label: 'ABS 45° 3/4\u2033' },
+          { key: 'pipe-abs-22el-3/4', label: 'ABS 22.5° 3/4\u2033' },
+        ]},
+        { id: 'pipe-copper-soft-fit', hasGauge: false, title: 'Soft Copper Elbows ($/EA)', pipeBadge: 'ACR', items: [
+          { key: 'pipe-copper-soft-90el-3/8', label: 'Soft Cu 90° 3/8\u2033' },
+          { key: 'pipe-copper-soft-90el-1/2', label: 'Soft Cu 90° 1/2\u2033' },
+          { key: 'pipe-copper-soft-90el-5/8', label: 'Soft Cu 90° 5/8\u2033' },
+          { key: 'pipe-copper-soft-45el-3/8', label: 'Soft Cu 45° 3/8\u2033' },
+          { key: 'pipe-copper-soft-22el-3/8', label: 'Soft Cu 22.5° 3/8\u2033' },
+        ]},
+        { id: 'pipe-copper-hard-fit', hasGauge: false, title: 'Hard Copper Elbows ($/EA)', pipeSpecs: [
+          { id: 'type-l', label: 'Type L' },
+          { id: 'type-m', label: 'Type M' },
+        ], items: [
+          { key: 'pipe-copper-hard-90el-3/8', label: 'Hard Cu 90° 3/8\u2033' },
+          { key: 'pipe-copper-hard-90el-1/2', label: 'Hard Cu 90° 1/2\u2033' },
+          { key: 'pipe-copper-hard-90el-5/8', label: 'Hard Cu 90° 5/8\u2033' },
+          { key: 'pipe-copper-hard-45el-3/8', label: 'Hard Cu 45° 3/8\u2033' },
+        ]},
+        { id: 'pipe-insert-fit', hasGauge: false, title: 'Pipe Insert Fittings ($/EA)', items: [
+          { key: 'pipe-pvc-coupling-3/4', label: 'PVC Coupling 3/4\u2033' },
+          { key: 'pipe-pvc-cap-3/4', label: 'PVC Cap 3/4\u2033' },
+          { key: 'pipe-pvc-plug-3/4', label: 'PVC Plug 3/4\u2033' },
+          { key: 'pipe-pvc-ptrap-3/4', label: 'PVC P-Trap 3/4\u2033' },
+          { key: 'pipe-pvc-ptrap-1', label: 'PVC P-Trap 1\u2033' },
+          { key: 'pipe-copper-hard-ptrap-3/4', label: 'Hard Cu P-Trap 3/4\u2033' },
+          { key: 'pipe-copper-hard-tee-3/4', label: 'Hard Cu Tee 3/4\u2033' },
+          { key: 'pipe-copper-hard-cap-3/4', label: 'Hard Cu Cap 3/4\u2033' },
+          { key: 'pipe-copper-hard-plug-3/4', label: 'Hard Cu Plug 3/4\u2033' },
+          { key: 'pipe-pvc-reducer-3/4', label: 'PVC Reducer 3/4\u2033' },
+          { key: 'pipe-pvc-ball-valve-3/4', label: 'PVC Ball Valve 3/4\u2033' },
+          { key: 'pipe-pvc-gate-valve-3/4', label: 'PVC Gate Valve 3/4\u2033' },
+          { key: 'pipe-pvc-tee-3/4', label: 'PVC Tee 3/4\u2033' },
+          { key: 'pipe-copper-soft-coupling-1/2', label: 'Soft Cu Coupling 1/2\u2033' },
+          { key: 'pipe-copper-soft-ball-valve-1/2', label: 'Soft Cu Ball Valve 1/2\u2033' },
+          { key: 'pipe-copper-hard-coupling-1/2', label: 'Hard Cu Coupling 1/2\u2033' },
+          { key: 'pipe-copper-hard-ball-valve-1/2', label: 'Hard Cu Ball Valve 1/2\u2033' },
+          { key: 'pipe-cpvc-coupling-3/4', label: 'CPVC Coupling 3/4\u2033' },
+        ]},
+        { id: 'pipe-joints', hasGauge: false, title: 'Pipe Joint Consumables ($/socket)', isPipeJointCatalog: true, items: [] },
+      ]
+    },
     insulation: {
       label: 'Insulation',
       sections: [
@@ -383,6 +500,7 @@ export function installPriceBook(ctx = {}) {
   
   var pbCollapsed = {};
   var pbGauge = { 'round-fit': '26', 'round-duct': '26', 'rect-fit': '26', 'rect-duct': '26', 'oval-fit': '26', 'oval-duct': '26' }; // active gauge per section
+  var pbPipeSpec = {}; // sectionId → sch40-solid | sch40-foam | sch80
   var pbRectDuctExample = { w: '12', h: '12', liner: '1.5', lengthFt: '10' };
   var pbSqwingExample = { w: '24', h: '12', liner: '0' };
   var activePBTab = 'rect';
@@ -515,6 +633,17 @@ export function installPriceBook(ctx = {}) {
     if (sectionId && sectionId.indexOf('hanger-') === 0) return null;
     if (sectionId && sectionId.indexOf('insulation-') === 0) return null;
     if (sectionId === 'round-flex') return null;
+    // Respect per-section hasGauge (pipe, liner, accessories, shop, etc.)
+    var tab = PRICE_BOOK_TABS[activePBTab];
+    if (tab && tab.sections) {
+      for (var i = 0; i < tab.sections.length; i++) {
+        if (tab.sections[i].id === sectionId) {
+          if (tab.sections[i].hasGauge === false) return null;
+          break;
+        }
+      }
+    }
+    if (sectionId && sectionId.indexOf('pipe-') === 0) return null;
     return ['26', '24', '22'];
   }
   
@@ -739,6 +868,55 @@ export function installPriceBook(ctx = {}) {
     pbGauge[sectionId] = gauge;
     renderPriceBook();
   };
+
+  window.setPBPipeSpec = function(sectionId, specId) {
+    pbPipeSpec[sectionId] = specId;
+    renderPriceBook();
+  };
+
+  function findPBSection(sectionId) {
+    var tab = PRICE_BOOK_TABS[activePBTab];
+    if (!tab || !tab.sections) return null;
+    for (var i = 0; i < tab.sections.length; i++) {
+      if (tab.sections[i].id === sectionId) return tab.sections[i];
+    }
+    return null;
+  }
+
+  /** Remap base pipe key for schedule/construction (Sch40 foam, Sch80, copper Type M). Type L / Sch40 solid keep legacy keys. */
+  function remapPipeKeyForSpec(baseKey, specId) {
+    if (!baseKey || !specId || specId === 'sch40-solid' || specId === 'type-l') return baseKey;
+    if (specId === 'sch40-foam') {
+      return String(baseKey).replace(/^pipe-(pvc|cpvc|abs)-/, 'pipe-$1-sch40-foam-');
+    }
+    if (specId === 'sch80') {
+      return String(baseKey).replace(/^pipe-(pvc|cpvc|abs)-/, 'pipe-$1-sch80-');
+    }
+    if (specId === 'type-m') {
+      return String(baseKey).replace(/^pipe-copper-hard-/, 'pipe-copper-hard-type-m-');
+    }
+    return baseKey;
+  }
+
+  function resolvePipePBItem(item, sectionId) {
+    var sec = findPBSection(sectionId);
+    if (!sec || !sec.pipeSpecs || !sec.pipeSpecs.length) return item;
+    var specId = pbPipeSpec[sectionId] || sec.pipeSpecs[0].id;
+    var key = remapPipeKeyForSpec(item.key, specId);
+    var label = item.label || '';
+    if (specId === 'sch40-foam') {
+      label = label.replace(/\bPVC\b/g, 'PVC Foam').replace(/\bCPVC\b/g, 'CPVC Foam');
+    } else if (specId === 'sch80') {
+      label = label.replace(/\bPVC\b/g, 'PVC Sch80').replace(/\bCPVC\b/g, 'CPVC Sch80');
+    } else if (specId === 'type-m') {
+      label = label.replace(/\bHard Cu\b/g, 'Hard Cu Type M');
+    } else if (specId === 'type-l') {
+      label = label.replace(/\bHard Cu\b/g, 'Hard Cu Type L');
+    }
+    if (key === item.key && label === item.label) return item;
+    return { key: key, label: label, altKey: item.altKey, isLiner: item.isLiner };
+  }
+
   
   window.togglePBRoundType = function(sectionId) {
     var current = pbRoundType[sectionId] || 'spiral';
@@ -800,6 +978,11 @@ export function installPriceBook(ctx = {}) {
     // 3. JSON defaults (labor-defaults.json) — seeded starting values
     if (!LABOR_DEFAULTS) return 0;
     if (LABOR_DEFAULTS[baseKey] && LABOR_DEFAULTS[baseKey][catKey] != null) return LABOR_DEFAULTS[baseKey][catKey];
+    // Pipe schedule/construction (Sch40 foam / Sch80) → solid family seed
+    var pipeSolid = stripPipeSpecInfix(baseKey);
+    if (pipeSolid !== baseKey && LABOR_DEFAULTS[pipeSolid] && LABOR_DEFAULTS[pipeSolid][catKey] != null) {
+      return LABOR_DEFAULTS[pipeSolid][catKey];
+    }
     var baseOnly = baseKey.replace(/-(mw)?\d+(x\d+)?$/, '');
     if (baseOnly !== baseKey && LABOR_DEFAULTS[baseOnly] && LABOR_DEFAULTS[baseOnly][catKey] != null) return LABOR_DEFAULTS[baseOnly][catKey];
     // Fallback: duct-snaplock → duct-round (same labor, different construction type)
@@ -849,6 +1032,11 @@ export function installPriceBook(ctx = {}) {
     if (applicableCats) return applicableCats;
     if (isHangerLaborKey(baseKey)) return getHangerLaborCategories();
     if (itemType === 'insulation' || isInsulationLaborKey(baseKey)) return getInsulationLaborCategories();
+    if (itemType === 'pipe' || isPipeRunLaborKey(baseKey) || isPipeFittingLaborKey(baseKey)) {
+      return LABOR_CATEGORIES.filter(function(c) {
+        return PIPE_RUN_LABOR_CATEGORY_KEYS.indexOf(c.key) !== -1;
+      });
+    }
     if (itemType === 'duct' || isDuctRunLaborKey(baseKey)) {
       return LABOR_CATEGORIES.filter(function(c) {
         return DUCT_RUN_LABOR_CATEGORY_KEYS.indexOf(c.key) !== -1;
@@ -882,6 +1070,13 @@ export function installPriceBook(ctx = {}) {
 
   // Get total labor hours across applicable categories for an item
   function getTotalLaborHrs(baseKey, applicableCats, itemType) {
+    if (itemType === 'pipe' || isPipeRunLaborKey(baseKey) || isPipeFittingLaborKey(baseKey)) {
+      var pipeTotal = 0;
+      for (var p = 0; p < PIPE_RUN_LABOR_CATEGORY_KEYS.length; p++) {
+        pipeTotal += _laborHrsForCategory(baseKey, PIPE_RUN_LABOR_CATEGORY_KEYS[p]);
+      }
+      return pipeTotal;
+    }
     if (itemType === 'duct' || isDuctRunLaborKey(baseKey)) {
       var normed = normalizeDuctRunLaborRates(_rawLaborRatesByCategory(baseKey));
       var total = 0;
@@ -900,6 +1095,14 @@ export function installPriceBook(ctx = {}) {
   
   // Get labor hours per category for an item (for radar chart)
   function getLaborBreakdown(baseKey, applicableCats, itemType) {
+    if (itemType === 'pipe' || isPipeRunLaborKey(baseKey) || isPipeFittingLaborKey(baseKey)) {
+      var pipeCats = resolveLaborCategories(baseKey, 'pipe', applicableCats);
+      var pipeResult = [];
+      for (var pi = 0; pi < pipeCats.length; pi++) {
+        pipeResult.push({ cat: pipeCats[pi], hrs: _laborHrsForCategory(baseKey, pipeCats[pi].key) });
+      }
+      return pipeResult;
+    }
     if (itemType === 'duct' || isDuctRunLaborKey(baseKey)) {
       var normed = normalizeDuctRunLaborRates(_rawLaborRatesByCategory(baseKey));
       var ductCats = resolveLaborCategories(baseKey, itemType, applicableCats);
@@ -946,6 +1149,9 @@ export function installPriceBook(ctx = {}) {
     function isCatEnabled(cat) {
       if (isHangerItem) return cat.key === 'rough' || cat.key === 'stocking' || cat.key === 'qc';
       if (isInsulation) return INSULATION_LABOR_CATEGORY_KEYS.indexOf(cat.key) !== -1;
+      if (itemType === 'pipe' || isPipeRunLaborKey(baseKey) || isPipeFittingLaborKey(baseKey)) {
+        return PIPE_RUN_LABOR_CATEGORY_KEYS.indexOf(cat.key) !== -1;
+      }
       if (!isSheetMetal) return cat.applies.indexOf(itemType) !== -1;
       // Sheet metal: rough always on, stocking always on, trim only for snap lock
       if (cat.key === 'rough') return true;
@@ -1305,7 +1511,11 @@ export function installPriceBook(ctx = {}) {
     if (lhBaseKey) {
       var cd = _loadCompanyLabor();
       var laborSaved = 0;
-      var cats = isInsulationLaborKey(lhBaseKey) ? getInsulationLaborCategories() : (isHangerLaborKey(lhBaseKey) ? getHangerLaborCategories() : LABOR_CATEGORIES);
+      var cats = isInsulationLaborKey(lhBaseKey) ? getInsulationLaborCategories()
+        : (isHangerLaborKey(lhBaseKey) ? getHangerLaborCategories()
+        : ((isPipeRunLaborKey(lhBaseKey) || isPipeFittingLaborKey(lhBaseKey))
+          ? LABOR_CATEGORIES.filter(function(c) { return PIPE_RUN_LABOR_CATEGORY_KEYS.indexOf(c.key) !== -1; })
+          : LABOR_CATEGORIES));
       for (var i = 0; i < cats.length; i++) {
         var catKey = lhBaseKey + '-lc-' + cats[i].key;
         var entry = priceBookCache ? priceBookCache[catKey] : null;
@@ -1557,6 +1767,9 @@ export function installPriceBook(ctx = {}) {
       mc = SNAPLOCK_DEFAULTS[activeKey]['26'];
     } else {
       mc = entry ? entry.materialCost : null;
+      if (mc == null) mc = getCompanyMaterialCost(activeKey);
+      if (mc == null && PIPE_MATERIAL_DEFAULTS[activeKey] != null) mc = PIPE_MATERIAL_DEFAULTS[activeKey];
+      if (mc == null && PIPE_FITTING_DEFAULTS[activeKey] != null) mc = PIPE_FITTING_DEFAULTS[activeKey];
     }
     var gaugeKey = gauge ? activeKey + '-g' + gauge : activeKey;
     var isRectFit = sectionId === 'rect-fit';
@@ -1854,9 +2067,10 @@ export function installPriceBook(ctx = {}) {
   }
   
   function pbRowEditable(item, sectionId) {
-    // Resolve active key (flex Black/Silver toggle)
-    var activeKey = item.key;
-    if (item.altKey && pbFlexColor[sectionId] === 'silver') activeKey = item.altKey;
+    // Resolve active key (flex Black/Silver toggle + pipe schedule/construction)
+    var resolved = resolvePipePBItem(item, sectionId);
+    var activeKey = resolved.key;
+    if (resolved.altKey && pbFlexColor[sectionId] === 'silver') activeKey = resolved.altKey;
     var entry = priceBookCache ? priceBookCache[activeKey] : null;
     var mc = entry ? entry.materialCost : null;
     var mcIsSeedDefault = false;
@@ -1866,6 +2080,13 @@ export function installPriceBook(ctx = {}) {
       mcIsSeedDefault = vaneMat.isDefault;
     } else {
       if (mc == null) mc = getCompanyMaterialCost(activeKey);
+      if (mc == null && PIPE_MATERIAL_DEFAULTS[activeKey] != null) mc = PIPE_MATERIAL_DEFAULTS[activeKey];
+      if (mc == null && PIPE_FITTING_DEFAULTS[activeKey] != null) mc = PIPE_FITTING_DEFAULTS[activeKey];
+      // Fall back to solid/legacy key when foam/sch80 seed missing
+      if (mc == null && resolved.key !== item.key) {
+        if (PIPE_MATERIAL_DEFAULTS[item.key] != null) mc = PIPE_MATERIAL_DEFAULTS[item.key];
+        if (mc == null && PIPE_FITTING_DEFAULTS[item.key] != null) mc = PIPE_FITTING_DEFAULTS[item.key];
+      }
     }
     // Fallback to SNAPLOCK_DEFAULTS for flex items
     if (mc == null && typeof SNAPLOCK_DEFAULTS !== 'undefined' && SNAPLOCK_DEFAULTS[activeKey] && SNAPLOCK_DEFAULTS[activeKey]['26'] != null) {
@@ -1884,7 +2105,7 @@ export function installPriceBook(ctx = {}) {
       html += '<span onclick="event.stopPropagation();setActiveLiner(\'' + activeKey + '\')" style="display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid;cursor:pointer;vertical-align:middle;margin-right:6px;' + radioBg + '" title="Set as active liner"></span>';
       html += item.label + '</td>';
     } else {
-      html += '<td style="padding:4px;color:#e0e0e0;font-size:11px">' + item.label + '</td>';
+      html += '<td style="padding:4px;color:#e0e0e0;font-size:11px">' + (resolved.label || item.label) + '</td>';
     }
     if (isFlex) {
       // Display as $/Roll (×25), save as $/ft (÷25)
@@ -1904,14 +2125,16 @@ export function installPriceBook(ctx = {}) {
       html += '<td style="padding:4px 2px"><input type="text" value="' + (shopAdder != null ? shopAdder : '') + '" placeholder="\u2014" style="width:50px;background:#1a1a2e;border:1px solid #0f3460;color:#ffaa00;padding:3px 4px;border-radius:3px;font-size:11px;text-align:right" onchange="updatePBEntry(\'' + shopKey + '\',\'materialCost\',this.value)"></td>';
     }
     // Labor: total hours + radar trigger
-    var totalLh = getTotalLaborHrs(activeKey);
-    html += pbLaborCell(activeKey, hasShopAdder ? 'accessory' : 'duct', '', totalLh, activeKey, mc, null, activeKey, false);
+    var pipeItem = isPipeRunLaborKey(activeKey) || isPipeFittingLaborKey(activeKey);
+    var lhType = pipeItem ? 'pipe' : (hasShopAdder ? 'accessory' : 'duct');
+    var totalLh = getTotalLaborHrs(activeKey, null, lhType);
+    html += pbLaborCell(activeKey, lhType, '', totalLh, activeKey, mc, null, activeKey, false);
     html += '</tr>';
     // Radar chart row
     if (radarChartTarget === activeKey) {
       var colSpan = hasShopAdder ? 4 : 3;
       html += '<tr onclick="event.stopPropagation()"><td colspan="' + colSpan + '" style="padding:8px;background:rgba(15,52,96,0.2);border-bottom:1px solid #0f3460">';
-      html += renderRadarChart(activeKey, hasShopAdder ? 'accessory' : 'duct');
+      html += renderRadarChart(activeKey, lhType);
       html += '</td></tr>';
     }
     return html;
@@ -1925,6 +2148,8 @@ export function installPriceBook(ctx = {}) {
       return '<tr style="color:#a0a0c0;font-size:10px;text-transform:uppercase;letter-spacing:0.3px"><th style="padding:4px;text-align:left">Item</th><th style="padding:4px;text-align:center;width:70px">Material</th><th style="padding:4px;text-align:center;width:84px" title="Labor rate per LF or EA — see row unit">Labor rate</th></tr>';
     } else if (sectionId && (sectionId.indexOf('-fit') !== -1)) {
       matLabel = '$/Ea';
+    } else if (sectionId && sectionId.indexOf('pipe-') === 0) {
+      matLabel = '$/LF';
     } else if (sectionId && sectionId === 'round-flex') {
       matLabel = '$/Roll';
     } else if (sectionId && (sectionId.indexOf('-duct') !== -1)) {
@@ -2523,6 +2748,67 @@ export function installPriceBook(ctx = {}) {
     return html;
   }
 
+  function renderPipeJointPriceBookSection() {
+    loadPipeJointDefaults();
+    var products = listPipeJointProducts();
+    var html = '<tr><td colspan="3" style="padding:7px 4px;color:#a0a0c0;font-size:11px;line-height:1.4">'
+      + 'Plumbing joint consumables ($/socket + labor h/socket). Applied automatically on pipe elbows in the compiler. '
+      + 'Same data as <b style="color:#20c997">Pipe Joint Standards</b> (toolbar). Not duct mastic.'
+      + '</td></tr>';
+    html += '<tr style="border-bottom:1px solid #0f3460">'
+      + '<td style="padding:4px;color:#666;font-size:10px">Product</td>'
+      + '<td style="padding:4px;color:#666;font-size:10px">$/socket</td>'
+      + '<td style="padding:4px;color:#666;font-size:10px">Labor h/socket</td></tr>';
+
+    for (var i = 0; i < products.length; i++) {
+      var p = products[i];
+      var labor = p.laborCatHrsPerSocket || {};
+      var sampleApps = getPipeJointApplications(
+        (p.appliesTo && p.appliesTo[0]) || 'pvc',
+        p.systemKey === 'solder' ? '3/8' : '3/4',
+        '90el'
+      );
+      var sample = null;
+      for (var si = 0; si < sampleApps.length; si++) {
+        if (sampleApps[si].key === p.key) { sample = sampleApps[si]; break; }
+      }
+      var sampleTxt = sample
+        ? ('90° sample: $' + (sample.materialCost || 0).toFixed(2) + ' · ' + (sample.laborHrs || 0).toFixed(3) + 'h')
+        : '';
+      html += '<tr style="border-bottom:1px solid rgba(15,52,96,0.35)">';
+      html += '<td style="padding:6px 4px;vertical-align:top">'
+        + '<div style="color:#e0e0e0;font-size:11px;font-weight:600">' + escapeHtml(p.label) + '</div>'
+        + '<div style="color:#666;font-size:9px;margin-top:2px">' + escapeHtml(p.systemLabel)
+        + ' · ' + escapeHtml((p.appliesTo || []).join(', ')) + '</div>'
+        + (sampleTxt ? '<div style="color:#20c997;font-size:9px;margin-top:3px">' + sampleTxt + '</div>' : '')
+        + '</td>';
+      html += '<td style="padding:4px 2px;vertical-align:top">'
+        + '<input type="number" step="0.01" min="0" value="' + (Number(p.materialCostPerSocket) || 0) + '" '
+        + 'style="width:64px;background:#1a1a2e;border:1px solid #0f3460;color:#00ff88;padding:3px 5px;border-radius:3px;font-size:11px;text-align:right" '
+        + 'onchange="updatePipeJointPbField(\'' + p.key + '\',\'materialCostPerSocket\',this.value)"></td>';
+      html += '<td style="padding:4px 2px;vertical-align:top;font-size:10px">'
+        + '<div style="display:flex;flex-direction:column;gap:3px">'
+        + '<label style="color:#93a4bd">R <input type="number" step="0.001" min="0" value="' + (Number(labor.rough) || 0) + '" '
+        + 'style="width:52px;background:#1a1a2e;border:1px solid #0f3460;color:#ffaa00;padding:2px 4px;border-radius:3px;font-size:10px;text-align:right;margin-left:4px" '
+        + 'onchange="updatePipeJointPbField(\'' + p.key + '\',\'labor.rough\',this.value)"></label>'
+        + '<label style="color:#93a4bd">LS <input type="number" step="0.001" min="0" value="' + (Number(labor.lineset) || 0) + '" '
+        + 'style="width:52px;background:#1a1a2e;border:1px solid #0f3460;color:#ffaa00;padding:2px 4px;border-radius:3px;font-size:10px;text-align:right;margin-left:4px" '
+        + 'onchange="updatePipeJointPbField(\'' + p.key + '\',\'labor.lineset\',this.value)"></label>'
+        + '<label style="color:#93a4bd">SK <input type="number" step="0.001" min="0" value="' + (Number(labor.stocking) || 0) + '" '
+        + 'style="width:52px;background:#1a1a2e;border:1px solid #0f3460;color:#ffaa00;padding:2px 4px;border-radius:3px;font-size:10px;text-align:right;margin-left:4px" '
+        + 'onchange="updatePipeJointPbField(\'' + p.key + '\',\'labor.stocking\',this.value)"></label>'
+        + '</div></td>';
+      html += '</tr>';
+    }
+    html += '<tr><td colspan="3" style="padding:8px 4px">'
+      + '<button type="button" onclick="event.stopPropagation();openPipeJointStandards()" '
+      + 'style="background:#0f3460;color:#20c997;border:1px solid rgba(32,201,151,0.4);border-radius:4px;padding:5px 10px;cursor:pointer;font-size:11px;font-weight:600">'
+      + 'Open Pipe Joint Standards</button>'
+      + '<span style="color:#666;font-size:10px;margin-left:8px">Sample previews by material / fitting</span>'
+      + '</td></tr>';
+    return html;
+  }
+
   function renderInsulationPriceBookSection() {
     seedInsulationLaborDefaults();
     if (radarChartTarget && isInsulationLaborKey(radarChartTarget)) {
@@ -2788,7 +3074,8 @@ export function installPriceBook(ctx = {}) {
       var sec = tab.sections[si];
       var collapsed = !!pbCollapsed[sec.id];
       var arrow = collapsed ? '\u25b6' : '\u25bc';
-      var count = sec.isHangerCatalog ? getHangerPriceBookItems(sec.family).length : (sec.isInsulationCatalog ? 1 : sec.items.length);
+      var count = sec.isHangerCatalog ? getHangerPriceBookItems(sec.family).length
+        : (sec.isInsulationCatalog || sec.isPipeJointCatalog ? 1 : sec.items.length);
       var gauges = getGaugesForSection(sec.id);
   
       // Section header row
@@ -2821,7 +3108,21 @@ export function installPriceBook(ctx = {}) {
         }
         html += '</button>';
       }
-      // Gauge selector inline with header
+      // Pipe schedule / construction toggles (replaces sheet-metal gauge on pipe sections)
+      if (sec.pipeSpecs && sec.pipeSpecs.length && !collapsed) {
+        var activePipeSpec = pbPipeSpec[sec.id] || sec.pipeSpecs[0].id;
+        for (var psi = 0; psi < sec.pipeSpecs.length; psi++) {
+          var ps = sec.pipeSpecs[psi];
+          var psOn = ps.id === activePipeSpec;
+          var psStyle = psOn
+            ? 'background:#e94560;color:#fff;border-color:#e94560'
+            : 'background:#1a1a2e;color:#a0a0c0;border-color:#0f3460';
+          html += '<button onclick="event.stopPropagation();setPBPipeSpec(\'' + sec.id + '\',\'' + ps.id + '\')" style="padding:2px 6px;border-radius:3px;cursor:pointer;font-size:10px;font-weight:600;border:1px solid;margin-left:3px;' + psStyle + '">' + ps.label + '</button>';
+        }
+      } else if (sec.pipeBadge && !collapsed) {
+        html += '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:600;border:1px solid #0f3460;color:#4dabf7;background:rgba(77,171,247,0.12);margin-left:3px">' + sec.pipeBadge + '</span>';
+      }
+      // Gauge selector inline with header (sheet metal only — never for pipe)
       if (gauges && !collapsed) {
         var activeG = pbGauge[sec.id] || '26';
         for (var gi = 0; gi < gauges.length; gi++) {
@@ -2860,6 +3161,9 @@ export function installPriceBook(ctx = {}) {
         }
         else if (sec.isInsulationCatalog) {
           html += renderInsulationPriceBookSection();
+        }
+        else if (sec.isPipeJointCatalog) {
+          html += renderPipeJointPriceBookSection();
         }
         else {
           var hasGauge = !!sec.hasGauge;
@@ -2909,6 +3213,18 @@ export function installPriceBook(ctx = {}) {
     renderPriceBook();
     if (shouldRefreshCompiler()) refreshCompiler();
     refreshMeasurementsPanel();
+  };
+
+  window.updatePipeJointPbField = function(productKey, field, value) {
+    if (updatePipeJointProductField(productKey, field, value)) {
+      try {
+        if (typeof window.refreshPipeJointStandards === 'function') window.refreshPipeJointStandards();
+      } catch (e) { /* panel may be closed */ }
+      renderPriceBook();
+      if (shouldRefreshCompiler()) refreshCompiler();
+      refreshMeasurementsPanel();
+      showToast('Pipe joint default saved', 1400);
+    }
   };
 
   window.revertInsulationMaterialPricing = async function() {

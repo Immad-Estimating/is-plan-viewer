@@ -13,11 +13,165 @@ export function installProjectShell(ctx = {}) {
   } = ctx;
 
   // =====================================================
-  // Quickbase Project Cache
+  // Quickbase Project Cache & Live API Integration
   // =====================================================
   let qbProjects = [];
-  
+
+  const QB_CONFIG_KEY = 'isplan_qb_config';
+  const QB_FIELD_MAP_KEY = 'isplan_qb_field_map';
+
+  function getQBConfig() {
+    try { return JSON.parse(localStorage.getItem(QB_CONFIG_KEY)) || null; } catch { return null; }
+  }
+
+  function getQBFieldMap() {
+    try { return JSON.parse(localStorage.getItem(QB_FIELD_MAP_KEY)) || null; } catch { return null; }
+  }
+
+  // Discover field IDs by fetching table fields from the API
+  async function discoverQBFields(config) {
+    const resp = await fetch('https://api.quickbase.com/v1/fields?tableId=' + config.tableId, {
+      method: 'GET',
+      headers: {
+        'QB-Realm-Hostname': config.realm + '.quickbase.com',
+        'Authorization': 'QB-USER-TOKEN ' + config.token,
+        'Content-Type': 'application/json'
+      }
+    });
+    if (!resp.ok) throw new Error('Fields API ' + resp.status);
+    const fields = await resp.json();
+    console.log('[QB] Table fields discovered:', fields.map(f => ({ id: f.id, label: f.label, type: f.fieldType })));
+    const map = { id: 3, modified: 1 };
+    for (const f of fields) {
+      const label = (f.label || '').toLowerCase().trim();
+      // Project name: match variations
+      if (!map.name && (
+        label === 'project name' || label === 'project' || label === 'name' ||
+        label === 'job name' || label === 'job' || label === 'bid name' ||
+        (label.includes('project') && label.includes('name')) ||
+        (label.includes('job') && label.includes('name'))
+      )) map.name = f.id;
+      // Client
+      if (!map.client && (
+        label === 'client' || label === 'client name' || label === 'customer' ||
+        label === 'owner' || label.includes('client')
+      )) map.client = f.id;
+      // Builder / GC
+      if (!map.builder && (
+        label === 'builder' || label === 'gc' || label === 'general contractor' ||
+        label.includes('builder') || label.includes('general contractor') ||
+        label === 'contractor'
+      )) map.builder = f.id;
+      // Stage / Status
+      if (!map.stage && (
+        label === 'stage' || label === 'status' || label === 'bid stage' ||
+        label === 'bid status' || label.includes('stage') || label.includes('status')
+      )) map.stage = f.id;
+    }
+    // Fallback: if name still not found, use field 6 (common default) or first text field
+    if (!map.name) {
+      const f6 = fields.find(f => f.id === 6);
+      if (f6) { map.name = 6; }
+      else {
+        const textFields = fields.filter(f => f.fieldType === 'text' && f.id > 5);
+        if (textFields.length > 0) map.name = textFields[0].id;
+      }
+    }
+    console.log('[QB] Field map resolved:', map);
+    localStorage.setItem(QB_FIELD_MAP_KEY, JSON.stringify(map));
+    return map;
+  }
+
+  // Debug helper: call from console to see what QB returns for the first few records
+  window.debugQBSync = async function() {
+    const config = getQBConfig();
+    if (!config || !config.token) { console.log('No QB config. Open the gear icon and enter your token.'); return; }
+    console.log('[QB Debug] Config:', { realm: config.realm, tableId: config.tableId });
+    // Fetch fields
+    try {
+      const fResp = await fetch('https://api.quickbase.com/v1/fields?tableId=' + config.tableId, {
+        headers: { 'QB-Realm-Hostname': config.realm + '.quickbase.com', 'Authorization': 'QB-USER-TOKEN ' + config.token, 'Content-Type': 'application/json' }
+      });
+      const fields = await fResp.json();
+      console.log('[QB Debug] All fields:', fields.map(f => ({ id: f.id, label: f.label, type: f.fieldType })));
+    } catch (e) { console.error('[QB Debug] Fields error:', e); }
+    // Fetch first 3 records with all fields
+    try {
+      const rResp = await fetch('https://api.quickbase.com/v1/records/query', {
+        method: 'POST',
+        headers: { 'QB-Realm-Hostname': config.realm + '.quickbase.com', 'Authorization': 'QB-USER-TOKEN ' + config.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: config.tableId, options: { skip: 0, top: 3 } })
+      });
+      const data = await rResp.json();
+      console.log('[QB Debug] Sample records (first 3):', JSON.stringify(data.data ? data.data.slice(0, 3) : data, null, 2));
+      console.log('[QB Debug] Response metadata:', { totalRecords: data.metadata?.totalRecords, numFields: data.fields?.length });
+    } catch (e) { console.error('[QB Debug] Records error:', e); }
+    console.log('[QB Debug] Current field map in storage:', getQBFieldMap());
+  };
+
+  // Convert QB API response to internal format
+  function mapQBResponse(data, fieldMap) {
+    if (!data || !data.data) return [];
+    return data.data.map(record => {
+      const get = (fid) => {
+        if (!fid) return '';
+        const key = String(fid);
+        const val = record[key] || record[fid];
+        if (val == null) return '';
+        if (typeof val === 'object') return val.value != null ? String(val.value) : '';
+        return String(val);
+      };
+      const rawId = get(fieldMap.id || 3);
+      return {
+        id: isNaN(Number(rawId)) ? rawId : Number(rawId),
+        name: get(fieldMap.name || 6),
+        client: get(fieldMap.client || 7),
+        builder: get(fieldMap.builder || 8),
+        stage: get(fieldMap.stage || 9),
+        modified: get(fieldMap.modified || 1)
+      };
+    });
+  }
+
+  // Fetch records from Quickbase REST API (read-only)
+  async function fetchFromQuickbaseAPI(config, forceRediscover) {
+    let fieldMap = getQBFieldMap();
+    if (!fieldMap || !fieldMap.name || forceRediscover) {
+      fieldMap = await discoverQBFields(config);
+    }
+    const selectFields = [...new Set([fieldMap.id || 3, fieldMap.name || 6, fieldMap.client || 7, fieldMap.builder || 8, fieldMap.stage || 9, fieldMap.modified || 1])];
+    const resp = await fetch('https://api.quickbase.com/v1/records/query', {
+      method: 'POST',
+      headers: {
+        'QB-Realm-Hostname': config.realm + '.quickbase.com',
+        'Authorization': 'QB-USER-TOKEN ' + config.token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: config.tableId,
+        select: selectFields,
+        sortBy: [{ fieldId: fieldMap.modified || 1, order: 'DESC' }],
+        options: { skip: 0, top: 2000 }
+      })
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => '');
+      throw new Error('QB API ' + resp.status + (errBody ? ': ' + errBody.substring(0, 200) : ''));
+    }
+    const data = await resp.json();
+    return mapQBResponse(data, fieldMap);
+  }
+
   async function loadQuickbaseProjects() {
+    const config = getQBConfig();
+    if (config && config.token) {
+      try {
+        qbProjects = await fetchFromQuickbaseAPI(config);
+        return;
+      } catch (e) {
+        console.warn('Live QB fetch failed, falling back to static:', e.message);
+      }
+    }
     try {
       const resp = await fetch('projects.json');
       if (resp.ok) qbProjects = await resp.json();
@@ -76,8 +230,8 @@ export function installProjectShell(ctx = {}) {
     let filtered = projects;
     if (searchQuery) {
       const localMatches = projects.filter(p => fuzzyMatch(p.name || '', searchQuery) || fuzzyMatch(p.client || '', searchQuery));
-      const localQbIds = new Set(projects.filter(p => p.qbId).map(p => p.qbId));
-      const qbMatches = searchQBProjects(searchQuery).filter(q => !localQbIds.has(q.id));
+      const localQbIds = new Set(projects.filter(p => p.qbId).map(p => String(p.qbId)));
+      const qbMatches = searchQBProjects(searchQuery).filter(q => !localQbIds.has(String(q.id)));
   
       if (qbMatches.length > 0 && localMatches.length === 0) {
         content.innerHTML = renderProjectGrid(localMatches) + renderQBSuggestions(qbMatches);
@@ -251,7 +405,7 @@ export function installProjectShell(ctx = {}) {
   
   async function renderQBPanel() {
     const allProjects = await idbGetAll('projects');
-    const importedQbIds = new Set(allProjects.filter(p => p.qbId).map(p => p.qbId));
+    const importedQbIds = new Set(allProjects.filter(p => p.qbId).map(p => String(p.qbId)));
   
     let active = getActiveQBProjects();
     if (qbPanelFilter) {
@@ -289,7 +443,7 @@ export function installProjectShell(ctx = {}) {
     countEl.textContent = `${active.length} active bid${active.length !== 1 ? 's' : ''}`;
   
     tbody.innerHTML = active.map(q => {
-      const imported = importedQbIds.has(q.id);
+      const imported = importedQbIds.has(String(q.id));
       const stageBadge = q.stage ? `<span class="stage-badge ${getStageCssClass(q.stage)}">${escapeHtml(q.stage)}</span>` : '';
       const importedTag = imported ? '<span class="qb-imported-tag">✓</span>' : '';
       const modDate = q.modified ? formatQBDate(q.modified) : '';
@@ -465,14 +619,38 @@ export function installProjectShell(ctx = {}) {
   })();
   
   window.refreshQBPanel = async function() {
-    try {
-      const resp = await fetch('projects.json?t=' + Date.now());
-      if (resp.ok) qbProjects = await resp.json();
-    } catch (e) {
-      console.warn('Could not refresh projects.json:', e);
+    const config = getQBConfig();
+    if (config && config.token) {
+      try {
+        const statusEl = document.getElementById('qbConfigStatus');
+        if (statusEl) { statusEl.textContent = 'Syncing...'; statusEl.style.color = '#ffd43b'; }
+        qbProjects = await fetchFromQuickbaseAPI(config);
+        // If names are empty, the field map is likely wrong — force re-discovery
+        if (qbProjects.length > 0 && !qbProjects[0].name && !qbProjects[1]?.name) {
+          console.log('[QB] Names empty after fetch — forcing field re-discovery');
+          localStorage.removeItem(QB_FIELD_MAP_KEY);
+          qbProjects = await fetchFromQuickbaseAPI(config, true);
+        }
+        renderQBPanel();
+        showToast('Active bids refreshed from Quickbase (' + qbProjects.length + ' records)');
+        if (statusEl) { statusEl.textContent = qbProjects.length + ' records synced'; statusEl.style.color = '#00ff88'; }
+        return;
+      } catch (e) {
+        console.error('QB sync error:', e);
+        showToast('QB sync failed: ' + e.message, 4000);
+        const statusEl = document.getElementById('qbConfigStatus');
+        if (statusEl) { statusEl.textContent = 'Error: ' + e.message; statusEl.style.color = '#e94560'; }
+      }
+    } else {
+      try {
+        const resp = await fetch('projects.json?t=' + Date.now());
+        if (resp.ok) qbProjects = await resp.json();
+      } catch (e) {
+        console.warn('Could not refresh projects.json:', e);
+      }
+      renderQBPanel();
+      showToast('Using cached bids (no QB token configured)');
     }
-    renderQBPanel();
-    showToast('Active bids refreshed');
   };
   
   window.toggleQBPanel = function() {
@@ -482,7 +660,68 @@ export function installProjectShell(ctx = {}) {
     panel.classList.toggle('collapsed', qbPanelCollapsed);
     toggle.textContent = qbPanelCollapsed ? '▶' : '◀';
   };
-  
+
+  window.toggleQBConfig = function() {
+    const panel = document.getElementById('qbConfigPanel');
+    const visible = panel.style.display !== 'none';
+    panel.style.display = visible ? 'none' : 'block';
+    if (!visible) {
+      const config = getQBConfig();
+      document.getElementById('qbTokenInput').value = config ? config.token : '';
+      document.getElementById('qbTableIdInput').value = config ? config.tableId : 'bkkh6iiww';
+      document.getElementById('qbRealmInput').value = config ? config.realm : 'reeisinc';
+      const statusEl = document.getElementById('qbConfigStatus');
+      statusEl.textContent = config && config.token ? 'Token configured' : '';
+      statusEl.style.color = '#00ff88';
+    }
+  };
+
+  window.saveQBConfig = function() {
+    const token = document.getElementById('qbTokenInput').value.trim();
+    const tableId = document.getElementById('qbTableIdInput').value.trim() || 'bkkh6iiww';
+    const realm = document.getElementById('qbRealmInput').value.trim() || 'reeisinc';
+    const statusEl = document.getElementById('qbConfigStatus');
+    if (!token) {
+      statusEl.textContent = 'Token is required';
+      statusEl.style.color = '#e94560';
+      return;
+    }
+    localStorage.setItem(QB_CONFIG_KEY, JSON.stringify({ token, tableId, realm }));
+    localStorage.removeItem(QB_FIELD_MAP_KEY);
+    statusEl.textContent = 'Saved! Click Refresh to sync.';
+    statusEl.style.color = '#00ff88';
+  };
+
+  window.clearQBConfig = function() {
+    localStorage.removeItem(QB_CONFIG_KEY);
+    localStorage.removeItem(QB_FIELD_MAP_KEY);
+    document.getElementById('qbTokenInput').value = '';
+    const statusEl = document.getElementById('qbConfigStatus');
+    statusEl.textContent = 'Token cleared. Using static data.';
+    statusEl.style.color = '#ffd43b';
+  };
+
+  window.rediscoverQBFields = async function() {
+    const config = getQBConfig();
+    const statusEl = document.getElementById('qbConfigStatus');
+    if (!config || !config.token) {
+      statusEl.textContent = 'Save a token first';
+      statusEl.style.color = '#e94560';
+      return;
+    }
+    statusEl.textContent = 'Discovering fields...';
+    statusEl.style.color = '#ffd43b';
+    try {
+      localStorage.removeItem(QB_FIELD_MAP_KEY);
+      const fieldMap = await discoverQBFields(config);
+      statusEl.textContent = 'Fields: name=' + fieldMap.name + ' client=' + fieldMap.client + ' stage=' + fieldMap.stage + ' builder=' + fieldMap.builder;
+      statusEl.style.color = '#00ff88';
+    } catch (e) {
+      statusEl.textContent = 'Error: ' + e.message;
+      statusEl.style.color = '#e94560';
+    }
+  };
+
   // ===== Drag-to-import (drop on left panel) =====
   function setupDragImport() {
     const left = document.getElementById('dashboardLeft');
@@ -513,7 +752,7 @@ export function installProjectShell(ctx = {}) {
   
       // Check if already imported
       const allProjects = await idbGetAll('projects');
-      const existing = allProjects.find(p => p.qbId === qbId);
+      const existing = allProjects.find(p => String(p.qbId) === String(qbId));
       if (existing) {
         showToast('This project is already in your workspace', true);
         // Flash the existing card
@@ -533,7 +772,7 @@ export function installProjectShell(ctx = {}) {
   
   
   window.importQBProject = async function(qbId) {
-    const qb = qbProjects.find(q => q.id === qbId);
+    const qb = qbProjects.find(q => String(q.id) === String(qbId));
     if (!qb) return;
     const now = Date.now();
     const id = await idbAdd('projects', {
@@ -581,7 +820,7 @@ export function installProjectShell(ctx = {}) {
   };
   
   window.selectQBProject = function(qbId) {
-    const qb = qbProjects.find(q => q.id === qbId);
+    const qb = qbProjects.find(q => String(q.id) === String(qbId));
     if (!qb) return;
     selectedQBProject = qb;
     document.getElementById('newProjectName').value = qb.name;
@@ -1319,6 +1558,8 @@ export function installProjectShell(ctx = {}) {
 
   return {
     loadQuickbaseProjects,
+    getQBProjects: () => qbProjects,
+    refreshQBPanel: () => window.refreshQBPanel?.(),
     fuzzyMatch,
     searchQBProjects,
     renderDashboard,

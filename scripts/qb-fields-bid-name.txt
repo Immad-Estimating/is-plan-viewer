@@ -1,0 +1,170 @@
+﻿[
+  {
+    "id": 21,
+    "label": "Design - Plan Name",
+    "type": "text",
+    "mode": "lookup",
+    "writable": false
+  },
+  {
+    "id": 24,
+    "label": "Bid Name",
+    "type": "text",
+    "mode": "formula",
+    "writable": false
+  },
+  {
+    "id": 6,
+    "label": "Bid Description",
+    "type": "text-multi-line",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 17,
+    "label": "Bid Form",
+    "type": "file",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 18,
+    "label": "Bid Plans",
+    "type": "file",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 19,
+    "label": "Bid Design Plans 2",
+    "type": "url",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 71,
+    "label": "Builder Name",
+    "type": "text",
+    "mode": "lookup",
+    "writable": false
+  },
+  {
+    "id": 73,
+    "label": "Builder Contact Name",
+    "type": "text",
+    "mode": "lookup",
+    "writable": false
+  },
+  {
+    "id": 49,
+    "label": "Bid Amount",
+    "type": "currency",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 52,
+    "label": "Bid Client Name",
+    "type": "text",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 38,
+    "label": "Bid Due Date",
+    "type": "date",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 51,
+    "label": "Bid Project Name",
+    "type": "text",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 29,
+    "label": "Bid Type",
+    "type": "text-multiple-choice",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 69,
+    "label": "IS Companies Bid Lead - Point of Contact",
+    "type": "text-multiple-choice",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 64,
+    "label": "No Bid - Turn Down Reason",
+    "type": "text-multiple-choice",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 22,
+    "label": "Plan Subdivision Name",
+    "type": "text",
+    "mode": "lookup",
+    "writable": false
+  },
+  {
+    "id": 12,
+    "label": "Project - Name",
+    "type": "text",
+    "mode": "lookup",
+    "writable": false
+  },
+  {
+    "id": 41,
+    "label": "Project Duration",
+    "type": "duration",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 45,
+    "label": "Project Folder",
+    "type": "url",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 11,
+    "label": "Related Project",
+    "type": "numeric",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 25,
+    "label": "Related Project - Project Type",
+    "type": "text",
+    "mode": "lookup",
+    "writable": false
+  },
+  {
+    "id": 77,
+    "label": "Bid Communication Log records",
+    "type": "dblink",
+    "mode": "",
+    "writable": true
+  },
+  {
+    "id": 78,
+    "label": "Add Bid Communication Log",
+    "type": "url",
+    "mode": "formula",
+    "writable": false
+  },
+  {
+    "id": 79,
+    "label": "# of Bid Comm Logs",
+    "type": "numeric",
+    "mode": "summary",
+    "writable": false
+  }
+]

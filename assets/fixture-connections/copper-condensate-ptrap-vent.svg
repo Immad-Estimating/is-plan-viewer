@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+  <rect width="1600" height="1000" fill="#f8f8fa"/>
+  <text x="36" y="42" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#1c2028">Copper Condensate P-Trap + Vent · Type M</text>
+  <text x="38" y="70" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#0f699b">Equipment inlet elbow · 1-piece P-trap (horizontal trap arm) · atmospheric vent</text>
+
+  <!-- ONE continuous main run: equipment → outlet -->
+  <path d="
+    M 136,270
+    L 250,270
+    A 40,40 0 0 1 290,310
+    L 290,470
+    A 110,110 0 0 0 510,470
+    L 510,395
+    L 540,395
+    L 640,395
+    L 930,395
+  " fill="none" stroke="#6e3714" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Vent riser from tee -->
+  <path d="M 640,395 L 640,169" fill="none" stroke="#b06c30" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- Equipment hub -->
+  <circle cx="110" cy="270" r="26" fill="#d49452" stroke="#643714" stroke-width="3"/>
+  <!-- Coupling mark -->
+  <rect x="140" y="260" width="22" height="20" rx="3" fill="#b06c30"/>
+  <!-- Vent open tip -->
+  <circle cx="640" cy="155" r="12" fill="#d49452" stroke="#643714" stroke-width="2"/>
+  <!-- Outlet arrow -->
+  <path d="M 930,379 L 958,395 L 930,411" fill="none" stroke="#b06c30" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Labels -->
+  <text x="40" y="210" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#1c2028">Equipment drain</text>
+  <text x="155" y="240" font-family="Segoe UI, Arial" font-size="13" fill="#0f699b">Coupling</text>
+  <text x="145" y="318" font-family="Segoe UI, Arial" font-size="13" fill="#1c2028">2" nipple · Type M</text>
+  <line x1="136" y1="330" x2="250" y2="330" stroke="#646c78" stroke-width="1.2"/>
+  <text x="180" y="346" font-family="Segoe UI, Arial" font-size="12" fill="#646c78">2"</text>
+
+  <text x="310" y="230" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#0f699b">90° elbow</text>
+  <text x="320" y="370" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#1c2028">6" drop · Type M 3/4"</text>
+  <line x1="258" y1="310" x2="258" y2="470" stroke="#646c78" stroke-width="1.2"/>
+  <text x="232" y="400" font-family="Segoe UI, Arial" font-size="12" fill="#646c78">6"</text>
+
+  <text x="250" y="630" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#0f699b">1-PIECE P-TRAP  3/4" Type M</text>
+  <text x="235" y="652" font-family="Segoe UI, Arial" font-size="13" fill="#1c2028">Vertical inlet → water seal → horizontal trap arm  (not a U-trap)</text>
+  <line x1="290" y1="600" x2="540" y2="600" stroke="#646c78" stroke-width="1.2"/>
+
+  <text x="560" y="375" font-family="Segoe UI, Arial" font-size="12" fill="#646c78">3"</text>
+  <text x="680" y="390" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#0f699b">Vent tee</text>
+  <text x="680" y="175" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#1c2028">8" vent riser · open</text>
+  <line x1="600" y1="395" x2="600" y2="169" stroke="#646c78" stroke-width="1.2"/>
+  <text x="575" y="280" font-family="Segoe UI, Arial" font-size="12" fill="#646c78">8"</text>
+
+  <text x="700" y="430" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#1c2028">6" outlet stub · Type M</text>
+  <text x="720" y="450" font-family="Segoe UI, Arial" font-size="13" fill="#0f699b">pitch to drain →</text>
+  <line x1="640" y1="470" x2="930" y2="470" stroke="#646c78" stroke-width="1.2"/>
+  <text x="770" y="488" font-family="Segoe UI, Arial" font-size="12" fill="#646c78">6"</text>
+
+  <!-- BOM -->
+  <rect x="1120" y="120" width="420" height="350" fill="#fff" stroke="#bec6d2"/>
+  <text x="1140" y="150" font-family="Segoe UI, Arial" font-size="15" font-weight="700" fill="#0f699b">BOM (Type M copper)</text>
+  <text x="1142" y="185" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">1. Sweat coupling</text>
+  <text x="1142" y="215" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">2. 2" equipment nipple</text>
+  <text x="1142" y="245" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">3. 90° inlet elbow</text>
+  <text x="1142" y="275" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">4. 6" vertical drop</text>
+  <text x="1142" y="305" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">5. 1-piece P-trap (horiz. out)</text>
+  <text x="1142" y="335" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">6. 3" trap-arm extension</text>
+  <text x="1142" y="365" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">7. Vent tee</text>
+  <text x="1142" y="395" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">8. 8" vent riser</text>
+  <text x="1142" y="425" font-family="Segoe UI, Arial" font-size="14" fill="#1c2028">9. 6" drain outlet stub</text>
+</svg>
